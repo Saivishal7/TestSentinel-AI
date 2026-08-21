@@ -1,0 +1,6 @@
+# TestSentinel AI — backend development/test dependencies
+-r requirements.txt
+
+pytest>=8.3.0
+# FastAPI's TestClient requires httpx.
+httpx>=0.27.0

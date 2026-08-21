@@ -1,0 +1,16 @@
+# TestSentinel AI — backend runtime dependencies
+# Documented stack: Python + FastAPI + PostgreSQL
+# (docs/14_DEPLOYMENT_AND_CONFIGURATION.md section 2)
+
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+pydantic>=2.9.0
+pydantic-settings>=2.6.0
+
+# PostgreSQL access. psycopg 3 is the current driver; the DATABASE_URL uses
+# the postgresql+psycopg:// scheme.
+SQLAlchemy>=2.0.36
+psycopg[binary]>=3.2.0
+
+# Explicit schema migrations. No automatic create/drop of tables.
+alembic>=1.14.0

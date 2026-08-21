@@ -1,0 +1,18 @@
+Alembic migration environment for TestSentinel AI.
+
+The database URL is read from the application settings (DATABASE_URL) in
+env.py, not from alembic.ini. No credentials are stored in source control.
+
+There are no migrations yet. The domain entities defined in
+docs/06_DATA_MODEL.md are implemented in Phase 2; the first migration is
+created then.
+
+Common commands (run from the backend/ directory, with the venv active):
+
+    alembic current                      show the applied revision
+    alembic revision --autogenerate -m   create a migration from model changes
+    alembic upgrade head                 apply migrations
+    alembic downgrade -1                 revert the most recent migration
+
+Migrations must preserve existing data. Never drop and recreate tables to
+resolve a schema change (docs/14_DEPLOYMENT_AND_CONFIGURATION.md section 14).

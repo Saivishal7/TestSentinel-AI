@@ -1,0 +1,200 @@
+"""Typed application configuration.
+
+Configuration comes from environment variables (or a local .env file) and is
+validated once at startup. Invalid or missing required configuration fails
+loudly rather than falling back to an unsafe default.
+
+Reference: docs/14_DEPLOYMENT_AND_CONFIGURATION.md sections 5, 7, 23, 24, 57, 58
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+AppEnv = Literal["development", "testing", "demo", "production"]
+
+# Only PostgreSQL is supported. docs/06_DATA_MODEL.md section 53 names
+# PostgreSQL as the persistence system; substituting SQLite would silently
+# change documented product behaviour.
+_SUPPORTED_DB_SCHEMES = ("postgresql://", "postgresql+psycopg://")
+
+
+class ConfigurationError(RuntimeError):
+    """Raised when configuration is missing or invalid at startup."""
+
+
+class Settings(BaseSettings):
+    """Validated application settings."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    # -- Application ------------------------------------------------------
+    app_name: str = "TestSentinel AI"
+    api_v1_prefix: str = "/api/v1"
+    app_env: AppEnv = "development"
+    debug: bool = False
+    demo_mode: bool = False
+    log_level: str = "INFO"
+
+    # -- Database (required) ----------------------------------------------
+    database_url: str = Field(
+        default="",
+        description="PostgreSQL connection URL. Required; no fallback engine.",
+    )
+    # An external dependency must never block indefinitely
+    # (docs/14_DEPLOYMENT_AND_CONFIGURATION.md section 39).
+    database_connect_timeout_seconds: int = Field(default=5, ge=1, le=60)
+
+    # -- Server / CORS -----------------------------------------------------
+    backend_host: str = "127.0.0.1"
+    backend_port: int = 8000
+    cors_allowed_origins: str = "http://localhost:5173"
+
+    # -- AI provider (optional; no integration implemented yet) -----------
+    ai_provider: str | None = None
+    ai_model: str | None = None
+    anthropic_api_key: SecretStr | None = None
+    openai_api_key: SecretStr | None = None
+
+    # -- Jira (optional; no integration implemented yet) ------------------
+    # Credentials are deliberately absent: the Jira authentication mechanism
+    # is left to the deployment by docs/12_JIRA INTEGRATION.md section 8 and
+    # has not been decided.
+    jira_base_url: str | None = None
+    jira_project_key: str | None = None
+
+    # -- Validators --------------------------------------------------------
+    @field_validator("log_level")
+    @classmethod
+    def _validate_log_level(cls, value: str) -> str:
+        allowed = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
+        normalized = value.strip().upper()
+        if normalized not in allowed:
+            raise ValueError(f"LOG_LEVEL must be one of {sorted(allowed)}")
+        return normalized
+
+    @field_validator("ai_provider")
+    @classmethod
+    def _validate_ai_provider(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        normalized = value.strip().lower()
+        if normalized not in {"anthropic", "openai"}:
+            raise ValueError("AI_PROVIDER must be 'anthropic' or 'openai' when set")
+        return normalized
+
+    @field_validator("ai_model", "jira_base_url", "jira_project_key")
+    @classmethod
+    def _blank_to_none(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        return value.strip()
+
+    # -- Derived helpers ---------------------------------------------------
+    @property
+    def cors_origins(self) -> list[str]:
+        """CORS origins as a list, parsed from the comma-separated setting."""
+        return [o.strip() for o in self.cors_allowed_origins.split(",") if o.strip()]
+
+    @property
+    def is_production_like(self) -> bool:
+        return self.app_env == "production"
+
+    @property
+    def ai_configured(self) -> bool:
+        """True only when a provider, a model, and its matching key are set.
+
+        This reports configuration presence. It is NOT a connectivity check
+        and must never be presented as a verified connection.
+        """
+        if self.ai_provider is None or self.ai_model is None:
+            return False
+        if self.ai_provider == "anthropic":
+            return self.anthropic_api_key is not None
+        if self.ai_provider == "openai":
+            return self.openai_api_key is not None
+        return False
+
+    @property
+    def jira_configured(self) -> bool:
+        """True when the minimum Jira settings are present.
+
+        Configuration presence only — never a verified connection.
+        """
+        return self.jira_base_url is not None and self.jira_project_key is not None
+
+    def secret_values(self) -> list[str]:
+        """Concrete secret strings, for log redaction."""
+        secrets: list[str] = []
+        for candidate in (self.anthropic_api_key, self.openai_api_key):
+            if candidate is not None:
+                value = candidate.get_secret_value()
+                if value:
+                    secrets.append(value)
+        # The database URL embeds a password; redact the whole URL.
+        if self.database_url:
+            secrets.append(self.database_url)
+        return secrets
+
+
+def validate_settings(settings: Settings) -> None:
+    """Validate cross-field startup requirements.
+
+    Raises ConfigurationError with an actionable message. The application must
+    not start pretending to be fully operational when required configuration
+    is absent.
+    """
+    problems: list[str] = []
+
+    if not settings.database_url.strip():
+        problems.append(
+            "DATABASE_URL is not set. TestSentinel AI requires PostgreSQL and "
+            "has no fallback database. Copy .env.example to .env and set "
+            "DATABASE_URL."
+        )
+    elif not settings.database_url.startswith(_SUPPORTED_DB_SCHEMES):
+        problems.append(
+            "DATABASE_URL must be a PostgreSQL URL "
+            "(postgresql:// or postgresql+psycopg://). Other database engines "
+            "are not supported."
+        )
+
+    if settings.is_production_like:
+        if settings.debug:
+            problems.append("DEBUG must be false when APP_ENV=production.")
+        if "*" in settings.cors_origins:
+            problems.append(
+                "CORS_ALLOWED_ORIGINS must list explicit origins when "
+                "APP_ENV=production; wildcard access is not permitted."
+            )
+        if settings.demo_mode:
+            problems.append(
+                "DEMO_MODE must be false when APP_ENV=production so demo data "
+                "cannot leak into a real environment."
+            )
+
+    if problems:
+        raise ConfigurationError(
+            "Invalid TestSentinel AI configuration:\n  - "
+            + "\n  - ".join(problems)
+        )
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return the cached settings instance."""
+    return Settings()
+
+
+def reset_settings_cache() -> None:
+    """Clear the settings cache. Used by tests that alter the environment."""
+    get_settings.cache_clear()
