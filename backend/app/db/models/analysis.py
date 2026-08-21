@@ -8,8 +8,10 @@ next `analysis_version`; it never updates or deletes an earlier one
 partial unique index so a failure can have at most one current analysis while
 keeping every prior version intact.
 
-Nothing in this module performs AI work. Phase 7 owns the provider, the
-prompts, the confidence methodology and the output validation.
+Nothing in this module performs AI work: the provider, the prompts, the
+confidence rubric and the output validation all live in ``app.ai``. This is
+storage, and every column here is DERIVED data - the authoritative record of
+what happened stays in the Failure and its Evidence.
 
 Reference: docs/06_DATA_MODEL.md sections 15, 16, 17, 18, 19, 20
            docs/07_AI_ARCHITECTURE.md sections 25, 26, 27, 43, 46, 69
@@ -94,12 +96,15 @@ class AIAnalysis(UUIDPrimaryKeyMixin, CreatedAtMixin, DemoDataMixin, Base):
         nullable=False, default=AIAnalysisStatus.PENDING
     )
     classification: Mapped[FailureClassification | None] = mapped_column()
-    # Score and level are both stored because the AI architecture describes
-    # both. How a score maps onto a level is the confidence methodology, which
-    # docs/07_AI_ARCHITECTURE.md section 27 defers - Phase 7 decides it and is
-    # responsible for keeping the two consistent.
+    # Both are DERIVED BY THE APPLICATION from the model's declared findings,
+    # never emitted by the model. The level always follows the score's band,
+    # so the two cannot disagree
+    # (docs/07_AI_ARCHITECTURE.md sections 27.2, 27.3).
     confidence_score: Mapped[int | None] = mapped_column(Integer)
     confidence_level: Mapped[ConfidenceLevel | None] = mapped_column()
+    # Which rubric produced the score, so a stored value stays interpretable
+    # after the methodology changes (section 28.6).
+    confidence_rubric_version: Mapped[str | None] = mapped_column(String(20))
 
     summary: Mapped[str | None] = mapped_column(Text)
     explanation: Mapped[str | None] = mapped_column(Text)
@@ -110,7 +115,18 @@ class AIAnalysis(UUIDPrimaryKeyMixin, CreatedAtMixin, DemoDataMixin, Base):
     input_evidence_references: Mapped[list[Any] | None] = mapped_column(JSONB)
     supporting_evidence: Mapped[list[Any] | None] = mapped_column(JSONB)
     missing_evidence: Mapped[list[Any] | None] = mapped_column(JSONB)
+    # Conflicting evidence the model surfaced rather than hid. Persisted
+    # because it drives the confidence penalty, so without it a stored score
+    # could not be explained or reproduced (sections 28.3, 28.5, 50).
+    contradictions: Mapped[list[Any] | None] = mapped_column(JSONB)
     historical_context_summary: Mapped[str | None] = mapped_column(Text)
+
+    # The authoritative application-computed values handed to the model -
+    # flakiness metrics, history tallies, the evidence ids offered. Kept so a
+    # past analysis can be checked against the numbers it was actually given,
+    # and so it is provable the model did not alter them
+    # (docs/08_FLAKINESS_ENGINE.md section 48).
+    context_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
 
     # -- Diagnostics -----------------------------------------------------
     error_reason: Mapped[str | None] = mapped_column(Text)

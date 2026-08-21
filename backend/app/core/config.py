@@ -108,6 +108,15 @@ class Settings(BaseSettings):
     ai_model: str | None = None
     anthropic_api_key: SecretStr | None = None
     openai_api_key: SecretStr | None = None
+    # An external call must never block indefinitely, and must produce an
+    # explicit failure state when it exceeds its budget
+    # (docs/14_DEPLOYMENT_AND_CONFIGURATION.md sections 38, 39).
+    ai_request_timeout_seconds: float = Field(default=60.0, gt=0, le=600)
+    ai_max_output_tokens: int = Field(default=4096, ge=256, le=32000)
+    # Bounds on how much of a failure's history reaches the model. Context is
+    # controlled rather than maximal (docs/07_AI_ARCHITECTURE.md section 64).
+    ai_max_evidence_items: int = Field(default=12, ge=1, le=100)
+    ai_max_historical_failures: int = Field(default=5, ge=0, le=50)
 
     # -- Jira (optional; no integration implemented yet) ------------------
     # Credentials are deliberately absent: the Jira authentication mechanism

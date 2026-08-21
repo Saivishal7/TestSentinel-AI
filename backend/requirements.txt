@@ -17,3 +17,11 @@ psycopg[binary]>=3.2.0
 
 # Explicit schema migrations. No automatic create/drop of tables.
 alembic>=1.14.0
+
+# AI providers. Both official SDKs are listed because the documented
+# technology direction allows either and the active one is chosen by
+# configuration (docs/07_AI_ARCHITECTURE.md section 6). Imports are lazy, so
+# the application still starts and serves every non-AI endpoint when neither
+# is installed or configured.
+anthropic>=1.0.0
+openai>=3.0.0

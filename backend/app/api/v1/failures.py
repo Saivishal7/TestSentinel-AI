@@ -1,12 +1,15 @@
 """Failure endpoints.
 
-Read-only in this phase. The documented write operations on a failure -
-analyse, re-analyse, review, generate a Jira draft - all belong to later
-phases and are absent rather than stubbed, because an endpoint that accepted
-the request and did nothing would be exactly the false completeness
+Reads, plus the AI analysis writes. Review and Jira drafting remain absent
+rather than stubbed, because an endpoint that accepted the request and did
+nothing would be exactly the false completeness
 docs/16_CLAUDE_DEVELOPMENT_RULES.md section 9 forbids.
 
-Reference: docs/10_API_SPECIFICATION.md sections 16, 17
+Analysis is a write because it produces a new persisted AIAnalysis version -
+it never mutates the failure or its evidence
+(docs/10_API_SPECIFICATION.md sections 20, 24, 25).
+
+Reference: docs/10_API_SPECIFICATION.md sections 16, 17, 20, 24, 25
 """
 
 from __future__ import annotations
@@ -15,13 +18,22 @@ import uuid
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, status
 
+from app.ai.errors import AINotConfiguredError
+from app.api.v1.analysis import raise_for_analysis_error, serialize_analysis
 from app.api.v1.deps import DbSession, Pagination
 from app.db.models import AnalysisStatus, FailureType
-from app.schemas.common import DataResponse, PaginatedResponse, paginated
+from app.schemas.analysis import AIAnalysisDetail, AIAnalysisListItem
+from app.schemas.common import (
+    DEFAULT_PAGE_SIZE,
+    DataResponse,
+    PaginatedResponse,
+    paginated,
+)
 from app.schemas.history import FailureHistory
 from app.schemas.resources import FailureDetail, FailureListItem
+from app.services.analysis import AIAnalysisService
 from app.services.history import HistoricalIntelligenceService
 from app.services.resources import FailureService
 
@@ -118,3 +130,109 @@ def get_failure_history(
             failure, failure_limit=failure_limit
         )
     }
+
+
+# ---------------------------------------------------------------------------
+# AI analysis
+# ---------------------------------------------------------------------------
+
+
+@router.post(
+    "/{failure_id}/analyze",
+    response_model=DataResponse[AIAnalysisDetail],
+    status_code=status.HTTP_201_CREATED,
+    summary="Run AI failure analysis",
+    responses={
+        404: {"description": "The failure does not exist."},
+        422: {"description": "The AI returned a response that failed validation."},
+        503: {"description": "AI analysis is not configured or unavailable."},
+        504: {"description": "The AI provider did not respond in time."},
+    },
+)
+def analyze_failure(failure_id: uuid.UUID, session: DbSession):
+    """Analyse a failure and persist a new current analysis version.
+
+    Synchronous: the response describes what was actually stored, so the API
+    never reports a classification before one exists
+    (docs/10_API_SPECIFICATION.md section 12).
+
+    The confidence score in the response is derived by the application from
+    the model's declared findings; the model does not supply it.
+    """
+    return _run_analysis(failure_id, session)
+
+
+@router.post(
+    "/{failure_id}/reanalyze",
+    response_model=DataResponse[AIAnalysisDetail],
+    status_code=status.HTTP_201_CREATED,
+    summary="Re-run AI failure analysis",
+    responses={
+        404: {"description": "The failure does not exist."},
+        422: {"description": "The AI returned a response that failed validation."},
+        503: {"description": "AI analysis is not configured or unavailable."},
+        504: {"description": "The AI provider did not respond in time."},
+    },
+)
+def reanalyze_failure(failure_id: uuid.UUID, session: DbSession):
+    """Create a new analysis version without disturbing earlier ones.
+
+    Identical mechanics to ``/analyze`` - every analysis appends a version,
+    so there is no path that overwrites a previous conclusion
+    (docs/07_AI_ARCHITECTURE.md section 46). Exposed separately because the
+    API specification names it and because the caller's intent differs
+    (docs/10_API_SPECIFICATION.md section 25).
+    """
+    return _run_analysis(failure_id, session)
+
+
+@router.get(
+    "/{failure_id}/analyses",
+    response_model=PaginatedResponse[AIAnalysisListItem],
+    summary="Analysis history for one failure",
+    responses={404: {"description": "The failure does not exist."}},
+)
+def list_failure_analyses(failure_id: uuid.UUID, session: DbSession):
+    """Every analysis version, newest first.
+
+    Superseded versions remain listed: preserving them is what makes an AI
+    conclusion auditable (docs/06_DATA_MODEL.md section 17).
+    """
+    analyses = AIAnalysisService(session).list_analyses(failure_id)
+    # A failure's analysis history is inherently short and is returned whole,
+    # so there is one page. page_size stays at the configured default rather
+    # than the row count: a failure with no analyses is a valid empty result,
+    # not a zero-sized page (docs/10_API_SPECIFICATION.md section 65).
+    return {
+        "data": analyses,
+        "pagination": {
+            "page": 1,
+            "page_size": max(len(analyses), DEFAULT_PAGE_SIZE),
+            "total": len(analyses),
+        },
+    }
+
+
+def _run_analysis(failure_id: uuid.UUID, session) -> dict:
+    """Shared body for analyse and re-analyse.
+
+    A provider or validation failure is persisted first and reported second,
+    so the record of the attempt survives the error response.
+    """
+    service = AIAnalysisService(session)
+
+    try:
+        outcome = service.analyze(failure_id)
+    except AINotConfiguredError as exc:
+        # Nothing ran, so there is nothing to persist. Reported honestly
+        # rather than answered with a canned classification
+        # (docs/16_CLAUDE_DEVELOPMENT_RULES.md sections 9, 51).
+        raise_for_analysis_error(exc)
+        raise  # pragma: no cover - raise_for_analysis_error always raises
+
+    session.commit()
+
+    if not outcome.succeeded:
+        raise_for_analysis_error(outcome.error)
+
+    return {"data": serialize_analysis(outcome.analysis)}

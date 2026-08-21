@@ -80,14 +80,17 @@ def _build_dependency_reports(settings: Settings) -> dict[str, DependencyReport]
         )
     }
 
-    # AI and Jira are configuration-presence checks only. No integration code
-    # exists yet (Phases 7 and 10), so no connection is attempted and none is
-    # claimed.
+    # AI and Jira are configuration-presence checks only. Readiness must never
+    # claim a connection it has not made, so no provider call happens here
+    # even though AI analysis is now implemented (docs/16 section 51).
     reports["ai_provider"] = DependencyReport(
         status="CONFIGURED" if settings.ai_configured else "NOT_CONFIGURED",
         required=False,
         verified=False,
-        detail="Configuration presence only; no AI integration implemented yet.",
+        detail=(
+            "Configuration presence only. No request is made to the provider, "
+            "so this is not a verified connection."
+        ),
     )
     reports["jira"] = DependencyReport(
         status="CONFIGURED" if settings.jira_configured else "NOT_CONFIGURED",

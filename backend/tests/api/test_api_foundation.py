@@ -66,7 +66,10 @@ class TestApplicationStartup:
             f"{API}/failures",
             f"{API}/failures/{{failure_id}}",
             f"{API}/failures/{{failure_id}}/history",
+            f"{API}/failures/{{failure_id}}/analyze",
+            f"{API}/failures/{{failure_id}}/analyses",
             f"{API}/flakiness/tests",
+            f"{API}/analysis/{{analysis_id}}",
         } <= set(spec["paths"])
 
     def test_only_documented_endpoints_are_exposed(
@@ -76,7 +79,8 @@ class TestApplicationStartup:
 
         Grows only when a phase implements a documented capability. Phase 4
         added exactly one route (ingestion), Phase 5 two historical-
-        intelligence reads, and Phase 6 two flakiness reads.
+        intelligence reads, Phase 6 two flakiness reads, and Phase 7 the
+        AI-analysis endpoints.
         """
         spec = client.get("/openapi.json").json()
         assert set(spec["paths"]) == {
@@ -94,17 +98,22 @@ class TestApplicationStartup:
             f"{API}/failures",
             f"{API}/failures/{{failure_id}}",
             f"{API}/failures/{{failure_id}}/history",
+            f"{API}/failures/{{failure_id}}/analyze",
+            f"{API}/failures/{{failure_id}}/reanalyze",
+            f"{API}/failures/{{failure_id}}/analyses",
             f"{API}/flakiness/tests",
+            f"{API}/analysis/{{analysis_id}}",
         }
 
-    def test_the_only_write_endpoint_is_ingestion(
+    def test_writes_are_limited_to_ingestion_and_analysis(
         self, client: TestClient
     ) -> None:
         """Every other write arrives with the workflow that owns it.
 
-        Analyse, review, Jira draft/approve/submit and quarantine are all
-        documented writes that belong to later phases and must stay absent
-        until then.
+        Review, Jira draft/approve/submit and quarantine are all documented
+        writes that belong to later phases and must stay absent until then.
+        Analysis is a write because it persists a new AIAnalysis version; it
+        never mutates the failure or its evidence.
         """
         spec = client.get("/openapi.json").json()
         writes = {
@@ -113,7 +122,11 @@ class TestApplicationStartup:
             for method in methods
             if method != "get"
         }
-        assert writes == {(f"{API}/test-runs/ingest", "post")}
+        assert writes == {
+            (f"{API}/test-runs/ingest", "post"),
+            (f"{API}/failures/{{failure_id}}/analyze", "post"),
+            (f"{API}/failures/{{failure_id}}/reanalyze", "post"),
+        }
 
 
 class TestApiVersioning:
