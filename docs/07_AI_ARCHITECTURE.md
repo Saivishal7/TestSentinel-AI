@@ -677,29 +677,136 @@ unless those are represented as explanations or sub-reasons rather than primary 
 
 # 27. Confidence
 
-Confidence represents the AI's estimated confidence in its classification.
+## 27.1 What Confidence Means
+
+Confidence represents:
+
+> **The strength and consistency of the available evidence supporting the selected AI classification.**
 
 It must not be treated as factual certainty.
 
-Possible representation:
+Confidence is explicitly **NOT**:
 
 ```text
-confidence_score: 0–100
-confidence_level:
-    LOW
-    MEDIUM
-    HIGH
+calibrated model probability
+mathematical probability of correctness
+certainty
+a replacement for human review
 ```
 
-If both score and level are implemented, they must be consistent.
-
-The exact confidence methodology must be defined and implemented separately.
-
-The model should not be trusted to generate arbitrary confidence values without validation or documented methodology.
+The system must never present confidence as a probability.
 
 ---
 
-# 28. Confidence Principle
+## 27.2 Representation
+
+```text
+confidence_score: integer, 0–100
+confidence_level:
+    LOW    = 0–39
+    MEDIUM = 40–69
+    HIGH   = 70–100
+```
+
+The score is the authoritative value. The level is derived from the score
+using the bands above.
+
+The stored score and the stored level must always agree. The application
+derives the level from the score; the level is never supplied independently.
+
+---
+
+## 27.3 Who Generates Confidence
+
+The confidence score is **derived by the application, deterministically**.
+
+The LLM must **not** emit the authoritative numeric confidence score, and the
+LLM must not choose the confidence level.
+
+The AI provides:
+
+```text
+classification
+explanation
+supporting evidence findings
+missing-evidence findings
+contradiction / conflict findings
+```
+
+The application converts those declared findings into the score using the
+rubric in section 28.
+
+This follows the rule the rest of the platform already applies to numeric
+metrics: deterministic application logic owns the number, and the model
+supplies the language and the findings. Compare `08_FLAKINESS_ENGINE.md`
+section 47, which forbids the LLM from being the authoritative calculator for
+flakiness metrics.
+
+Given identical declared evidence findings, the derived score must be
+identical. There is no randomness in confidence derivation.
+
+---
+
+## 27.4 Confidence Is Separate From Other Concepts
+
+The following are distinct and must not be merged — in the data model, the
+API, or the UI:
+
+```text
+AI Classification      what the AI concluded
+AI Explanation         why it concluded it
+Supporting Evidence    the artifacts that support it
+Confidence Score       0–100, strength/consistency of that evidence
+Confidence Level       the band the score falls into
+NEEDS_HUMAN_REVIEW     a classification outcome, not a confidence value
+```
+
+In particular:
+
+**Low confidence does not automatically force `NEEDS_HUMAN_REVIEW`.**
+
+`NEEDS_HUMAN_REVIEW` remains associated with its documented conditions:
+insufficient evidence (section 24), contradictory evidence (section 50),
+multiple similarly plausible causes (section 51), and the other documented
+uncertainty conditions.
+
+A classification may legitimately carry low confidence, and
+`NEEDS_HUMAN_REVIEW` may legitimately carry any confidence value. Confidence
+and human-review status are separate signals.
+
+A high confidence score must never remove a human-review requirement
+(`06_DATA_MODEL.md` section 18).
+
+---
+
+## 27.5 Validation
+
+Confidence must be validated before it becomes application state. The
+following are mandatory:
+
+```text
+score is an integer
+score is within 0–100 inclusive
+level matches the documented band for the score
+score was derived by the application, not taken from model output
+```
+
+If derivation cannot be performed, or the result fails validation, the
+analysis must not be persisted as a completed classification. It follows the
+invalid-output path in sections 43 and 67:
+
+```text
+Analysis Status = INVALID_OUTPUT
+```
+
+A confidence value must never be fabricated, defaulted to a
+plausible-looking number, or persisted unvalidated.
+
+---
+
+# 28. Confidence Rubric
+
+## 28.1 Principle
 
 Confidence should reflect the strength and consistency of available evidence.
 
@@ -715,9 +822,141 @@ Less evidence / conflicting evidence
        Lower confidence
 ```
 
-Historical evidence should contribute to context but should not automatically produce high confidence.
+Historical evidence should contribute to context but must not by itself
+produce high confidence.
 
-The exact scoring mechanism belongs to the AI implementation specification.
+---
+
+## 28.2 Evidence Tiers
+
+The rubric weights each supporting evidence finding by its tier in the
+evidence hierarchy already defined in section 11:
+
+```text
+Tier            Hierarchy level (section 11)      Weight
+--------------  --------------------------------  ------
+DIRECT          Level 1 — Direct Evidence          +18
+DERIVED         Level 2 — Normalized / Derived     +12
+HISTORICAL      Level 3 — Historical Pattern       +10
+```
+
+Level 4 (AI Inference) and Level 5 (Recommendation) are **not evidence** and
+contribute nothing. An inference must never raise confidence in itself.
+
+Typical tier assignment, using the evidence types in `06_DATA_MODEL.md`
+section 11.2:
+
+```text
+DIRECT      ERROR_MESSAGE, STACK_TRACE, LOG, SCREENSHOT,
+            HTTP_RESPONSE, ASSERTION_RESULT, LOCATOR_ERROR, TIMEOUT
+
+DERIVED     TEST_METADATA, ENVIRONMENT_METADATA, EXECUTION_METADATA,
+            normalized error, failure signature, flakiness result
+
+HISTORICAL  HISTORICAL_RESULT, historical execution statistics,
+            previous failures of the same test
+```
+
+Only findings that reference evidence actually held by the system may be
+counted. A finding citing no stored evidence contributes nothing.
+
+---
+
+## 28.3 Derivation
+
+```text
+score = BASE
+      + evidence_contribution      (capped)
+      - missing_evidence_penalty   (capped)
+      - contradiction_penalty      (capped)
+
+then clamped to 0–100 and rounded to an integer
+```
+
+| Component | Rule | Bound |
+|---|---|---|
+| `BASE` | Starting value for any classification | `30` |
+| `evidence_contribution` | Sum of tier weights over supporting findings | max `+60` |
+| `missing_evidence_penalty` | `10` per missing-evidence finding | max `30` |
+| `contradiction_penalty` | `25` per contradiction / conflict finding | max `50` |
+
+**Historical-only ceiling.** If the supporting findings contain no DIRECT and
+no DERIVED evidence — that is, the classification rests on historical pattern
+alone — the score is capped at `69`, the top of MEDIUM. Historical correlation
+alone can never yield HIGH confidence. This enforces section 18 and section
+28.1, and is consistent with `08_FLAKINESS_ENGINE.md` section 59, which holds
+that a recurring historical pattern is not root-cause confirmation.
+
+The caps exist so no single component can dominate: a long list of weak
+findings cannot manufacture certainty, and one missing artifact cannot erase a
+well-evidenced conclusion.
+
+---
+
+## 28.4 Worked Examples
+
+The rubric applied to the analysis examples already in this document:
+
+```text
+Section 55 — Genuine Functional Defect
+  DIRECT    HTTP 500 response                 +18
+  DIRECT    application stack trace           +18
+  HIST.     stable historical pattern         +10
+  base 30 → score 76 → HIGH
+
+Section 56 — Flaky / Unstable Test
+  DIRECT    repeated timeout signature        +18
+  DERIVED   12 failures in 50 runs            +12
+  DERIVED   repeated PASS/FAIL transitions    +12
+  base 30 → score 72 → HIGH
+
+Section 57 — Environment / Data Issue
+  DIRECT    connection timeout                +18
+  DIRECT    authentication service down       +18
+  HIST.     historical successful executions  +10
+  base 30 → score 76 → HIGH
+
+Section 58 — Test-Script Issue
+  DIRECT    ElementNotFoundException          +18
+  DIRECT    outdated locator                  +18
+  HIST.     failure began after UI change     +10
+  base 30 → score 76 → HIGH
+
+Section 59 — Needs Human Review
+  (no supporting findings)
+  MISSING   detailed error, logs, history     -30
+  base 30 → score 0 → LOW
+
+Section 50 — Contradictory evidence
+  DIRECT    HTTP 500 response                 +18
+  DIRECT    environment service unavailable   +18
+  CONFLICT  application vs environment        -25
+  base 30 → score 41 → MEDIUM
+```
+
+These are verification cases for the rubric, not targets the AI should aim
+for. The AI declares findings; the arithmetic belongs to the application.
+
+---
+
+## 28.5 Explainability
+
+The derivation must be explainable. The application should be able to state
+which findings contributed, at which tier, and which penalties applied — so a
+QA user can see why a score is what it is, as required by
+`11_FRONTEND_UI.md` section 51.
+
+The AI may describe the evidence in prose. It must not state, recompute, or
+contradict the numeric score (section 48).
+
+---
+
+## 28.6 Rubric Versioning
+
+The rubric may change. An analysis should retain enough metadata to identify
+which rubric produced its stored score, in the same way `prompt_version` and
+`analysis_version` are retained (section 69). A historical confidence value
+must remain interpretable after the rubric changes.
 
 ---
 

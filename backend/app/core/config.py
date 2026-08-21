@@ -9,6 +9,7 @@ Reference: docs/14_DEPLOYMENT_AND_CONFIGURATION.md sections 5, 7, 23, 24, 57, 58
 
 from __future__ import annotations
 
+from decimal import Decimal
 from functools import lru_cache
 from typing import Literal
 
@@ -78,6 +79,24 @@ class Settings(BaseSettings):
     # The complete list stays available through the paginated failures
     # endpoint (docs/10_API_SPECIFICATION.md section 48).
     history_max_related_failures: int = Field(default=20, ge=1, le=100)
+
+    # -- Flakiness engine ---------------------------------------------------
+    # Lower bounds of the MODERATE, HIGH and CRITICAL score bands. The
+    # documented defaults are 20 / 40 / 60, and section 10 requires them to be
+    # configurable without changing the data model
+    # (docs/08_FLAKINESS_ENGINE.md section 10).
+    #
+    # The minimum-history and recent-window sizes are NOT repeated here: the
+    # engine reads history_minimum_valid_executions and history_recent_window
+    # above, so the window it scores can never differ from the window
+    # historical intelligence displays.
+    flakiness_moderate_threshold: Decimal = Field(
+        default=Decimal("20"), gt=0, le=100
+    )
+    flakiness_high_threshold: Decimal = Field(default=Decimal("40"), gt=0, le=100)
+    flakiness_critical_threshold: Decimal = Field(
+        default=Decimal("60"), gt=0, le=100
+    )
 
     # -- Server / CORS -----------------------------------------------------
     backend_host: str = "127.0.0.1"
@@ -191,6 +210,24 @@ def validate_settings(settings: Settings) -> None:
             "DATABASE_URL must be a PostgreSQL URL "
             "(postgresql:// or postgresql+psycopg://). Other database engines "
             "are not supported."
+        )
+
+    # Caught at startup rather than on the first flakiness request, so a
+    # misconfigured deployment fails loudly instead of serving one bad score.
+    if not (
+        0
+        < settings.flakiness_moderate_threshold
+        < settings.flakiness_high_threshold
+        < settings.flakiness_critical_threshold
+        <= 100
+    ):
+        problems.append(
+            "Flakiness level thresholds must increase strictly and stay "
+            "within (0, 100]: FLAKINESS_MODERATE_THRESHOLD < "
+            "FLAKINESS_HIGH_THRESHOLD < FLAKINESS_CRITICAL_THRESHOLD. Got "
+            f"{settings.flakiness_moderate_threshold}, "
+            f"{settings.flakiness_high_threshold}, "
+            f"{settings.flakiness_critical_threshold}."
         )
 
     if settings.is_production_like:

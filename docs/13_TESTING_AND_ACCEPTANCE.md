@@ -811,10 +811,10 @@ Expected:
 
 ```text
 Valid Executions = 6
-Failures = 3
+Failures = 2
 Possible Transitions = 5
 Transitions = 4
-Failure Rate = 50%
+Failure Rate = 33.33%
 Flakiness Score = 80%
 ```
 

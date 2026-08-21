@@ -1142,14 +1142,14 @@ Total valid executions:
 Failures:
 
 ```text
-3
+2
 ```
 
 Failure rate:
 
 ```text
-3 / 6 × 100
-= 50%
+2 / 6 × 100
+= 33.33%
 ```
 
 Transitions:
@@ -1185,7 +1185,7 @@ Therefore:
 
 ```text
 Failure Rate:
-50%
+33.33%
 
 Flakiness:
 80%

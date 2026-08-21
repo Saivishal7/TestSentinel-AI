@@ -777,13 +777,28 @@ Confidence is not proof of correctness.
 
 A high confidence score must not prevent human review when human review is required.
 
-The exact confidence-generation methodology belongs in:
+Conversely, a low confidence score does not by itself force
+`NEEDS_HUMAN_REVIEW`. Confidence and human-review status are separate
+concepts.
+
+The stored record holds both a score and a level:
 
 ```text
-07_AI_ARCHITECTURE.md
+confidence_score  integer, 0-100
+confidence_level  LOW = 0-39, MEDIUM = 40-69, HIGH = 70-100
 ```
 
-and must not be invented here.
+The two must always agree; the application derives the level from the score.
+The score itself is derived by deterministic application logic from the
+evidence findings the AI declares, not emitted by the model.
+
+The confidence-generation methodology and its rubric are defined in:
+
+```text
+07_AI_ARCHITECTURE.md   sections 27 and 28
+```
+
+and must not be reinvented here.
 
 ---
 
@@ -1925,7 +1940,7 @@ Its data model must therefore preserve the complete investigation history of eve
 I intentionally left **three things to their own documents** instead of making up details here:
 
 - **exact flakiness formula** → `08_FLAKINESS_ENGINE.md`
-- **exact AI architecture/confidence methodology** → `07_AI_ARCHITECTURE.md`
+- **exact AI architecture/confidence methodology** → `07_AI_ARCHITECTURE.md` (now defined there, sections 27-28)
 - **exact SQL/ORM implementation** → implementation phase
 
 That is important. Your documentation should progressively eliminate Claude's ambiguity rather than putting arbitrary technical decisions into the wrong document.

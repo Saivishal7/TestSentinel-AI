@@ -62,9 +62,11 @@ class TestApplicationStartup:
             f"{API}/test-cases/{{test_case_id}}",
             f"{API}/test-cases/{{test_case_id}}/executions",
             f"{API}/test-cases/{{test_case_id}}/history",
+            f"{API}/test-cases/{{test_case_id}}/flakiness",
             f"{API}/failures",
             f"{API}/failures/{{failure_id}}",
             f"{API}/failures/{{failure_id}}/history",
+            f"{API}/flakiness/tests",
         } <= set(spec["paths"])
 
     def test_only_documented_endpoints_are_exposed(
@@ -73,8 +75,8 @@ class TestApplicationStartup:
         """No speculative or convenience routes beyond the implemented scope.
 
         Grows only when a phase implements a documented capability. Phase 4
-        added exactly one route (ingestion); Phase 5 added exactly two
-        historical-intelligence reads.
+        added exactly one route (ingestion), Phase 5 two historical-
+        intelligence reads, and Phase 6 two flakiness reads.
         """
         spec = client.get("/openapi.json").json()
         assert set(spec["paths"]) == {
@@ -88,9 +90,11 @@ class TestApplicationStartup:
             f"{API}/test-cases/{{test_case_id}}",
             f"{API}/test-cases/{{test_case_id}}/executions",
             f"{API}/test-cases/{{test_case_id}}/history",
+            f"{API}/test-cases/{{test_case_id}}/flakiness",
             f"{API}/failures",
             f"{API}/failures/{{failure_id}}",
             f"{API}/failures/{{failure_id}}/history",
+            f"{API}/flakiness/tests",
         }
 
     def test_the_only_write_endpoint_is_ingestion(

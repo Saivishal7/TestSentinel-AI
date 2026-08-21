@@ -595,7 +595,14 @@ Confidence must not be treated as proof of correctness.
 
 A high confidence score does not eliminate the need for human review where the workflow requires it.
 
-The exact confidence-generation methodology must be defined in the AI architecture specification.
+Confidence is derived by deterministic application logic from the evidence
+findings the AI declares. The LLM does not emit the authoritative score. The
+confidence-generation methodology, the 0-100 range, the LOW/MEDIUM/HIGH bands
+and the derivation rubric are defined in `07_AI_ARCHITECTURE.md` sections 27
+and 28.
+
+Confidence and `Needs Human Review` are separate signals: a low score does not
+by itself force that outcome.
 
 ---
 

@@ -9,11 +9,21 @@ Order matters. Nothing is written until the whole report has been parsed and
 the normalized result validated, so a report that fails halfway cannot leave
 partial rows behind (docs/09_INGESTION_AND_PARSING.md section 28).
 
-What this service must not do: classify failures, calculate flakiness, call an
-LLM, or touch Jira. Ingestion answers "what did the test system report?" and
-stops there (docs/09_INGESTION_AND_PARSING.md sections 39, 40, 41).
+What this service must not do: classify failures, decide whether a test is
+flaky, call an LLM, or touch Jira. Ingestion answers "what did the test system
+report?" and stops there
+(docs/09_INGESTION_AND_PARSING.md sections 39, 40, 41).
 
-Reference: docs/09_INGESTION_AND_PARSING.md sections 5, 6, 28, 29, 30, 31, 54, 57
+It does, however, *trigger* the flakiness engine once the executions are
+persisted, because a new execution changes the history a test's stability is
+derived from (docs/09_INGESTION_AND_PARSING.md section 55;
+docs/08_FLAKINESS_ENGINE.md section 51). The trigger is a single delegation to
+FlakinessService: no part of the calculation happens here, and the scope is
+limited to the test cases that actually executed in this run.
+
+Reference: docs/09_INGESTION_AND_PARSING.md sections 5, 6, 28, 29, 30, 31, 54,
+                                            55, 57
+           docs/08_FLAKINESS_ENGINE.md sections 50, 51
 """
 
 from __future__ import annotations
@@ -37,6 +47,7 @@ from app.ingestion.detection import detect_format, get_parser, supported_formats
 from app.ingestion.environment import resolve_environment
 from app.ingestion.normalized import NormalizedTestRun
 from app.repositories import ingestion as ingestion_repo
+from app.services.flakiness import FlakinessService
 
 logger = get_logger(__name__)
 
@@ -117,6 +128,13 @@ class IngestionService:
         run.analysis_status = AnalysisStatus.NOT_ANALYZED
         self._session.flush()
 
+        # The executions this run added change the pass/fail history of the
+        # tests that ran, so their stability is reassessed - and only theirs
+        # (docs/09_INGESTION_AND_PARSING.md section 55;
+        # docs/08_FLAKINESS_ENGINE.md sections 50, 51). Deterministic, and
+        # inside the same transaction as the executions it describes.
+        recalculated = FlakinessService(self._session).recalculate_for_run(run.id)
+
         failures_ready = ingestion_repo.count_failures_for_run(self._session, run.id)
 
         logger.info(
@@ -128,6 +146,7 @@ class IngestionService:
                 "parsed": len(normalized.executions),
                 "unparsed": len(normalized.issues),
                 "failures_ready": failures_ready,
+                "flakiness_recalculated": len(recalculated),
             },
         )
 

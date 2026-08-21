@@ -10,7 +10,6 @@ misrepresent what the product can do:
                                          identifiers on historical failures;
                                          the fetch endpoints are unbuilt)
     analysis            sections 20-25   Phase 7  (AI failure analysis)
-    flakiness           sections 29-31   Phase 6  (flakiness engine)
     failure-signatures  section 32       Phase 8  (signatures)
     failure-clusters    section 33       Phase 8  (clustering)
     quarantine          sections 34, 35  Phase 9  (human review)
@@ -31,7 +30,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.api.v1 import failures, ingestion, test_cases, test_runs
+from app.api.v1 import failures, flakiness, ingestion, test_cases, test_runs
 
 api_router = APIRouter()
 # Ingestion is registered before the test-run reads so its literal
@@ -40,3 +39,4 @@ api_router.include_router(ingestion.router)
 api_router.include_router(test_runs.router)
 api_router.include_router(test_cases.router)
 api_router.include_router(failures.router)
+api_router.include_router(flakiness.router)
