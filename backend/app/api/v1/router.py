@@ -6,7 +6,9 @@ implemented by the phase that creates its data - they are listed rather than
 scaffolded, because an empty router that answers requests with nothing would
 misrepresent what the product can do:
 
-    evidence            sections 18, 19  Phase 5+ (read endpoints)
+    evidence            sections 18, 19  not yet (Phase 5 returns evidence
+                                         identifiers on historical failures;
+                                         the fetch endpoints are unbuilt)
     analysis            sections 20-25   Phase 7  (AI failure analysis)
     flakiness           sections 29-31   Phase 6  (flakiness engine)
     failure-signatures  section 32       Phase 8  (signatures)

@@ -79,8 +79,12 @@ class TestCaseService:
             )
         return test_case
 
-    def get_execution_counts(self, test_case_id: uuid.UUID) -> dict[str, int]:
-        return test_case_repo.get_execution_counts(self._session, test_case_id)
+    def get_execution_counts(
+        self, test_case_id: uuid.UUID, *, is_demo_data: bool = False
+    ) -> dict[str, int | float | None]:
+        return test_case_repo.get_execution_counts(
+            self._session, test_case_id, is_demo_data=is_demo_data
+        )
 
     def get_case_detail(self, test_case_id: uuid.UUID) -> TestCase:
         """A test case with its execution tallies assembled for the API.
@@ -88,9 +92,15 @@ class TestCaseService:
         The counts come from a separate aggregate query and are attached as a
         transient attribute - not a mapped column, never persisted - so the
         response schema can read the whole view from one object.
+
+        Counts are scoped to the test case's own demo flag, so a real test's
+        totals can never absorb seeded demonstration executions
+        (docs/10_API_SPECIFICATION.md section 64).
         """
         test_case = self.get_case(test_case_id)
-        test_case.execution_counts = self.get_execution_counts(test_case_id)
+        test_case.execution_counts = self.get_execution_counts(
+            test_case_id, is_demo_data=test_case.is_demo_data
+        )
         return test_case
 
     def list_executions(self, test_case_id: uuid.UUID, **filters) -> Page:

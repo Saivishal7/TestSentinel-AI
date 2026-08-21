@@ -63,6 +63,22 @@ class Settings(BaseSettings):
     # (docs/14_DEPLOYMENT_AND_CONFIGURATION.md sections 36, 37).
     artifact_storage_dir: str = "storage"
 
+    # -- Historical intelligence -------------------------------------------
+    # The recent-history window. docs/08_FLAKINESS_ENGINE.md sections 14 and 35
+    # set it at the latest 10 valid executions and say the size may be
+    # configured; the default here is that documented number.
+    history_recent_window: int = Field(default=10, ge=1, le=1000)
+    # Minimum valid executions before a stability assessment is meaningful
+    # (docs/08_FLAKINESS_ENGINE.md section 5, "should be configurable").
+    # Phase 5 only reports whether the threshold is met; the flakiness engine
+    # in Phase 6 is what acts on it.
+    history_minimum_valid_executions: int = Field(default=5, ge=1, le=1000)
+    # Upper bound on historical failures returned in one historical view, so a
+    # test with a long failure history cannot produce an unbounded response.
+    # The complete list stays available through the paginated failures
+    # endpoint (docs/10_API_SPECIFICATION.md section 48).
+    history_max_related_failures: int = Field(default=20, ge=1, le=100)
+
     # -- Server / CORS -----------------------------------------------------
     backend_host: str = "127.0.0.1"
     backend_port: int = 8000

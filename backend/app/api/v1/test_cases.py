@@ -18,11 +18,13 @@ from fastapi import APIRouter, Query
 
 from app.api.v1.deps import DbSession, Pagination
 from app.schemas.common import DataResponse, PaginatedResponse, paginated
+from app.schemas.history import TestCaseHistory
 from app.schemas.resources import (
     TestCaseDetail,
     TestCaseListItem,
     TestExecutionListItem,
 )
+from app.services.history import HistoricalIntelligenceService
 from app.services.resources import TestCaseService
 
 router = APIRouter(prefix="/test-cases", tags=["test-cases"])
@@ -91,3 +93,39 @@ def list_test_case_executions(
         newest_first=newest_first,
     )
     return paginated(result)
+
+
+@router.get(
+    "/{test_case_id}/history",
+    response_model=DataResponse[TestCaseHistory],
+    summary="Historical intelligence for one test case",
+    responses={404: {"description": "The test case does not exist."}},
+)
+def get_test_case_history(
+    test_case_id: uuid.UUID,
+    session: DbSession,
+    failure_limit: Annotated[
+        int | None,
+        Query(
+            ge=1,
+            le=100,
+            description=(
+                "Maximum historical failures to include. The complete list "
+                "is available from GET /failures?test_case_id=..."
+            ),
+        ),
+    ] = None,
+):
+    """What happened to this test before, derived from persisted executions.
+
+    Returns statistics, the milestones of the timeline, the recent pass/fail
+    window, a per-environment breakdown and recent failures. No flakiness
+    score and no AI: every number here is computed by deterministic
+    application logic from source rows
+    (docs/08_FLAKINESS_ENGINE.md section 47).
+    """
+    return {
+        "data": HistoricalIntelligenceService(session).get_test_case_history(
+            test_case_id, failure_limit=failure_limit
+        )
+    }

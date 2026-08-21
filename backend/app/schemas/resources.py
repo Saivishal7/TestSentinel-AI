@@ -175,7 +175,15 @@ class TestCaseListItem(ApiModel):
 
 
 class TestCaseExecutionCounts(ApiModel):
-    """Execution tallies computed from persisted TestExecution rows.
+    """Execution tallies and rates computed from persisted TestExecution rows.
+
+    Every documented execution status is reported individually, and the six
+    of them account for ``total_executions`` exactly.
+
+    ``total_valid_executions`` is PASS + FAIL, the denominator both rates use
+    (docs/08_FLAKINESS_ENGINE.md sections 6, 19). A rate is null rather than
+    0.0 when there are no valid executions: unknown and zero are different
+    facts.
 
     These are simple counts over source data. They are NOT flakiness: the
     flakiness score, level and trend are produced by the flakiness engine in
@@ -184,10 +192,15 @@ class TestCaseExecutionCounts(ApiModel):
     """
 
     total_executions: int
+    total_valid_executions: int
     passed: int
     failed: int
     skipped: int
-    other: int
+    blocked: int
+    errored: int
+    unknown: int
+    pass_rate: float | None = None
+    failure_rate: float | None = None
 
 
 class TestCaseDetail(TestCaseListItem):

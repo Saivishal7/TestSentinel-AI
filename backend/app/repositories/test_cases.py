@@ -13,10 +13,13 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
-from app.db.models import ExecutionStatus, TestCase, TestExecution
+from app.db.models import TestCase, TestExecution
+from app.history.ordering import chronological_order
+from app.history.statistics import statistics_from_status_counts
+from app.repositories import history as history_repo
 from app.repositories.base import apply_search, paginate
 from app.schemas.common import Page
 
@@ -55,30 +58,34 @@ def get_test_case(session: Session, test_case_id: uuid.UUID) -> TestCase | None:
 
 
 def get_execution_counts(
-    session: Session, test_case_id: uuid.UUID
-) -> dict[str, int]:
-    """Count executions per status for one test case.
+    session: Session, test_case_id: uuid.UUID, *, is_demo_data: bool = False
+) -> dict[str, int | float | None]:
+    """Execution tallies and rates for one test case.
 
-    Plain counts over source rows. Deliberately not a flakiness calculation -
-    that belongs to the engine in Phase 6.
+    Plain counts over source rows, plus the pass and failure rates that
+    docs/10_API_SPECIFICATION.md section 14.2 lists on the test case response.
+    Deliberately not a flakiness calculation - that belongs to the engine in
+    Phase 6.
+
+    Statuses are reported individually rather than lumped into an "other"
+    bucket: which non-pass outcome occurred matters, and the six documented
+    statuses account for the total exactly.
     """
-    rows = session.execute(
-        select(TestExecution.status, func.count())
-        .where(TestExecution.test_case_id == test_case_id)
-        .group_by(TestExecution.status)
-    ).all()
-    by_status = {status: count for status, count in rows}
-
-    passed = by_status.get(ExecutionStatus.PASS, 0)
-    failed = by_status.get(ExecutionStatus.FAIL, 0)
-    skipped = by_status.get(ExecutionStatus.SKIPPED, 0)
-    total = sum(by_status.values())
+    counts = history_repo.status_counts(
+        session, test_case_id, is_demo_data=is_demo_data
+    )
+    statistics = statistics_from_status_counts(counts)
     return {
-        "total_executions": total,
-        "passed": passed,
-        "failed": failed,
-        "skipped": skipped,
-        "other": total - passed - failed - skipped,
+        "total_executions": statistics.total_executions,
+        "total_valid_executions": statistics.total_valid_executions,
+        "passed": statistics.passed,
+        "failed": statistics.failed,
+        "skipped": statistics.skipped,
+        "blocked": statistics.blocked,
+        "errored": statistics.errored,
+        "unknown": statistics.unknown,
+        "pass_rate": statistics.pass_rate,
+        "failure_rate": statistics.failure_rate,
     }
 
 
@@ -95,6 +102,12 @@ def list_case_executions(
     This is the query behind the historical timeline
     (docs/11_FRONTEND_UI.md section 29). It is served by the
     ``ix_test_executions_case_executed_at`` index.
+
+    Ordering comes from ``app.history.ordering`` so this endpoint and the
+    historical intelligence service can never disagree about what "before"
+    means. The execution id closes the key: without it, executions sharing a
+    timestamp and sequence index could come back in a different order each
+    time, which would also let OFFSET pagination repeat or skip a row.
     """
     statement = (
         select(TestExecution)
@@ -104,15 +117,7 @@ def list_case_executions(
             joinedload(TestExecution.test_case),
             selectinload(TestExecution.failure),
         )
+        .order_by(*chronological_order(newest_first=newest_first))
     )
-
-    if newest_first:
-        statement = statement.order_by(
-            TestExecution.executed_at.desc(), TestExecution.sequence_index.desc()
-        )
-    else:
-        statement = statement.order_by(
-            TestExecution.executed_at, TestExecution.sequence_index
-        )
 
     return paginate(session, statement, page=page, page_size=page_size)

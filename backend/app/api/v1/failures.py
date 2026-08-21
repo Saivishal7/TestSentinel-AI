@@ -20,7 +20,9 @@ from fastapi import APIRouter, Query
 from app.api.v1.deps import DbSession, Pagination
 from app.db.models import AnalysisStatus, FailureType
 from app.schemas.common import DataResponse, PaginatedResponse, paginated
+from app.schemas.history import FailureHistory
 from app.schemas.resources import FailureDetail, FailureListItem
+from app.services.history import HistoricalIntelligenceService
 from app.services.resources import FailureService
 
 router = APIRouter(prefix="/failures", tags=["failures"])
@@ -81,3 +83,38 @@ def list_failures(
 def get_failure(failure_id: uuid.UUID, session: DbSession):
     """Source error text and normalized text are returned as separate fields."""
     return {"data": FailureService(session).get_failure(failure_id)}
+
+
+@router.get(
+    "/{failure_id}/history",
+    response_model=DataResponse[FailureHistory],
+    summary="Historical context for one failure",
+    responses={404: {"description": "The failure does not exist."}},
+)
+def get_failure_history(
+    failure_id: uuid.UUID,
+    session: DbSession,
+    failure_limit: Annotated[
+        int | None,
+        Query(
+            ge=1,
+            le=100,
+            description="Maximum previous failures and candidates to include.",
+        ),
+    ] = None,
+):
+    """Has this happened before, and what changed since last time?
+
+    Backs the Historical Test Behavior section of the Failure Detail page
+    (docs/10_API_SPECIFICATION.md section 17). Deterministic retrieval over
+    persisted executions: the failure under investigation never appears in its
+    own history, and related candidates report the criteria they matched
+    rather than an asserted common cause.
+    """
+    service = FailureService(session)
+    failure = service.get_failure(failure_id)
+    return {
+        "data": HistoricalIntelligenceService(session).get_failure_history(
+            failure, failure_limit=failure_limit
+        )
+    }
