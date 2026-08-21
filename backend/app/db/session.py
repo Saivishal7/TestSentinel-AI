@@ -69,10 +69,19 @@ def get_session_factory() -> sessionmaker[Session]:
 
 
 def get_db() -> Iterator[Session]:
-    """FastAPI dependency yielding a session and always closing it."""
+    """FastAPI dependency yielding a request-scoped session.
+
+    A session is created per request and always closed. On any exception the
+    transaction is explicitly rolled back first, so a failed request can never
+    return a poisoned connection to the pool and break a later one
+    (docs/10_API_SPECIFICATION.md section 66).
+    """
     session = get_session_factory()()
     try:
         yield session
+    except Exception:
+        session.rollback()
+        raise
     finally:
         session.close()
 

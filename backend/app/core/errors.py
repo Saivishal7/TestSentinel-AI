@@ -18,6 +18,7 @@ from typing import Any
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.logging import get_logger
@@ -69,6 +70,19 @@ class ServiceUnavailableError(AppError):
     status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     code = "SERVICE_UNAVAILABLE"
     message = "A required dependency is unavailable."
+
+
+class DatabaseError(AppError):
+    """PostgreSQL was unreachable or rejected the request.
+
+    Reported as 503 rather than 500: the request may well succeed on retry,
+    and the client should be able to tell a dependency outage apart from a
+    defect in the application (docs/05_SYSTEM_ARCHITECTURE.md section 33).
+    """
+
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    code = "DATABASE_ERROR"
+    message = "The database is currently unavailable. Please retry."
 
 
 def error_response(
@@ -136,6 +150,23 @@ def register_exception_handlers(app: FastAPI, *, debug: bool) -> None:
             "VALIDATION_ERROR",
             "The request contains invalid data.",
             {"fields": fields},
+        )
+
+    @app.exception_handler(SQLAlchemyError)
+    async def _handle_database_error(
+        request: Request, exc: SQLAlchemyError
+    ) -> JSONResponse:
+        # The driver message can name hosts, users and internal SQL, so it is
+        # logged server-side and never returned unless DEBUG is on.
+        logger.exception(
+            "Database error while processing %s %s", request.method, request.url.path
+        )
+        details = {"exception": type(exc).__name__} if debug else {}
+        return error_response(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            DatabaseError.code,
+            DatabaseError.message,
+            details,
         )
 
     @app.exception_handler(Exception)

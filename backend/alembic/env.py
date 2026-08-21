@@ -25,23 +25,35 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from app.core.config import get_settings, validate_settings  # noqa: E402
 from app.db.session import Base  # noqa: E402
 
+# Importing the models package registers every entity on Base.metadata,
+# which is what autogenerate compares the live database against.
+import app.db.models  # noqa: E402,F401
+
 config = context.config
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-_settings = get_settings()
-validate_settings(_settings)
-config.set_main_option("sqlalchemy.url", _settings.database_url)
+# A caller that has already supplied a URL (the test suite does) wins. Only
+# fall back to the application settings when none was provided, so a
+# programmatic `command.upgrade` can never be silently redirected at whatever
+# database the ambient configuration happens to name.
+_configured_url = config.get_main_option("sqlalchemy.url", None)
+if _configured_url:
+    _database_url = _configured_url
+else:
+    _settings = get_settings()
+    validate_settings(_settings)
+    _database_url = _settings.database_url
+    config.set_main_option("sqlalchemy.url", _database_url)
 
-# Empty until Phase 2 introduces the domain entities.
 target_metadata = Base.metadata
 
 
 def run_migrations_offline() -> None:
     """Emit SQL to stdout without connecting to the database."""
     context.configure(
-        url=_settings.database_url,
+        url=_database_url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},

@@ -1,14 +1,37 @@
 """Aggregates the version 1 API routes under the /api/v1 prefix.
 
-Feature routers (test runs, failures, analysis, flakiness, Jira, dashboard)
-are registered here in their own later phases. The foundation registers none:
-health lives at the root path per docs/10_API_SPECIFICATION.md section 51.
+Adding a resource area is one import plus one ``include_router`` line here.
+The areas below are documented in docs/10_API_SPECIFICATION.md and each is
+implemented by the phase that creates its data - they are listed rather than
+scaffolded, because an empty router that answers requests with nothing would
+misrepresent what the product can do:
 
-Reference: docs/10_API_SPECIFICATION.md section 4
+    evidence            section 18, 19   Phase 4  (ingestion produces it)
+    analysis            sections 20-25   Phase 7  (AI failure analysis)
+    flakiness           sections 29-31   Phase 6  (flakiness engine)
+    failure-signatures  section 32       Phase 8  (signatures)
+    failure-clusters    section 33       Phase 8  (clustering)
+    quarantine          sections 34, 35  Phase 9  (human review)
+    reviews / feedback  sections 27, 28  Phase 9  (human review)
+    jira-drafts         sections 36-43   Phase 10 (Jira integration)
+    dashboard           section 44       Phase 12 (analytics)
+    suites              section 45       Phase 12 (suite health)
+    search              section 47       Phase 12 (unified search)
+    integrations        sections 49, 50  Phase 10 (Jira integration)
+
+Health lives at the root path, not under /api/v1
+(docs/10_API_SPECIFICATION.md section 51).
+
+Reference: docs/10_API_SPECIFICATION.md sections 3, 4
 """
 
 from __future__ import annotations
 
 from fastapi import APIRouter
 
+from app.api.v1 import failures, test_cases, test_runs
+
 api_router = APIRouter()
+api_router.include_router(test_runs.router)
+api_router.include_router(test_cases.router)
+api_router.include_router(failures.router)
