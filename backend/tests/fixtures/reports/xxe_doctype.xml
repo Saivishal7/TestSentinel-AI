@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE testsuite [
+  <!ENTITY xxe SYSTEM "file:///etc/passwd">
+]>
+<testsuite name="Evil" tests="1">
+  <testcase name="reads_a_file" classname="evil.Test">
+    <failure message="&xxe;" type="AssertionError">&xxe;</failure>
+  </testcase>
+</testsuite>

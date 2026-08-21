@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testng-results skipped="1" failed="1" total="4" passed="2">
+  <reporter-output/>
+  <suite name="Payment API Suite" duration-ms="8421"
+         started-at="2026-08-20T10:00:00Z" finished-at="2026-08-20T10:00:08Z">
+    <test name="Payment Regression" duration-ms="8421"
+          started-at="2026-08-20T10:00:00Z" finished-at="2026-08-20T10:00:08Z">
+      <class name="com.example.payment.PaymentApiTest">
+        <test-method status="PASS" signature="setUp()" name="setUp" is-config="true"
+                     duration-ms="12" started-at="2026-08-20T10:00:00Z"
+                     finished-at="2026-08-20T10:00:00Z"/>
+        <test-method status="PASS" signature="chargeValidCard()" name="chargeValidCard"
+                     duration-ms="1500" started-at="2026-08-20T10:00:01Z"
+                     finished-at="2026-08-20T10:00:02Z"
+                     description="Charges a valid card end to end">
+          <reporter-output>
+            <line><![CDATA[POST /v1/charges -> 201]]></line>
+          </reporter-output>
+        </test-method>
+        <test-method status="FAIL" signature="refundExpiredCard()" name="refundExpiredCard"
+                     duration-ms="2100" started-at="2026-08-20T10:00:03Z"
+                     finished-at="2026-08-20T10:00:05Z">
+          <exception class="java.lang.AssertionError">
+            <message><![CDATA[expected [REFUNDED] but found [PENDING]]]></message>
+            <full-stacktrace><![CDATA[java.lang.AssertionError: expected [REFUNDED] but found [PENDING]
+	at com.example.payment.PaymentApiTest.refundExpiredCard(PaymentApiTest.java:117)]]></full-stacktrace>
+          </exception>
+        </test-method>
+        <test-method status="SKIP" signature="chargeWithout3DS()" name="chargeWithout3DS"
+                     duration-ms="0" started-at="2026-08-20T10:00:06Z"
+                     finished-at="2026-08-20T10:00:06Z">
+          <exception class="org.testng.SkipException">
+            <message><![CDATA[Depends on refundExpiredCard which failed]]></message>
+          </exception>
+        </test-method>
+        <test-method status="PASS" signature="listCharges()" name="listCharges"
+                     duration-ms="800" started-at="2026-08-20T10:00:07Z"
+                     finished-at="2026-08-20T10:00:08Z"/>
+      </class>
+    </test>
+  </suite>
+</testng-results>

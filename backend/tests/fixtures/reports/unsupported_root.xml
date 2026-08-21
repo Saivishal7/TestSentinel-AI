@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<coverage version="1.0" lines-valid="120" lines-covered="90">
+  <packages><package name="app"/></packages>
+</coverage>

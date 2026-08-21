@@ -1,0 +1,13 @@
+{
+  "collection": { "info": { "name": "Tiny Collection" } },
+  "run": {
+    "executions": [
+      {
+        "item": { "name": "Ping" },
+        "request": { "method": "GET", "url": "https://api.example.com/ping" },
+        "response": { "code": 204, "status": "No Content", "responseTime": 15 },
+        "assertions": []
+      }
+    ]
+  }
+}

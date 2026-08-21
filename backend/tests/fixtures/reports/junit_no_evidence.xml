@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="Sparse Suite" tests="2" failures="1">
+  <testcase name="passes_quietly" classname="sparse.QuietTest"/>
+  <testcase name="fails_without_detail" classname="sparse.QuietTest">
+    <failure/>
+  </testcase>
+</testsuite>

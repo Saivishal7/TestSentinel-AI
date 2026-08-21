@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="Partly Broken" tests="3">
+  <testcase name="good_one" classname="partial.Alpha" time="0.5"/>
+  <testcase classname="partial.Alpha" time="0.5"/>
+  <testcase name="good_two" classname="partial.Beta" time="0.7">
+    <failure message="boom" type="AssertionError">trace here</failure>
+  </testcase>
+</testsuite>

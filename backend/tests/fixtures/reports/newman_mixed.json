@@ -1,0 +1,63 @@
+{
+  "collection": {
+    "info": {
+      "_postman_id": "a1b2c3d4-1111-2222-3333-444455556666",
+      "name": "Orders API Suite",
+      "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    }
+  },
+  "environment": {},
+  "run": {
+    "stats": {
+      "requests": { "total": 3, "pending": 0, "failed": 1 },
+      "assertions": { "total": 4, "pending": 0, "failed": 2 }
+    },
+    "timings": { "started": 1787222400000, "completed": 1787222404500 },
+    "executions": [
+      {
+        "id": "exec-0001",
+        "item": { "id": "item-1", "name": "List orders" },
+        "request": { "method": "GET", "url": { "raw": "https://api.example.com/v1/orders" } },
+        "response": { "code": 200, "status": "OK", "responseTime": 132 },
+        "assertions": [ { "assertion": "Status code is 200" } ]
+      },
+      {
+        "id": "exec-0002",
+        "item": { "id": "item-2", "name": "Create order" },
+        "request": { "method": "POST", "url": { "raw": "https://api.example.com/v1/orders" } },
+        "response": { "code": 500, "status": "Internal Server Error", "responseTime": 2410 },
+        "assertions": [
+          {
+            "assertion": "Status code is 201",
+            "error": {
+              "name": "AssertionError",
+              "message": "expected response code to be 201 but got 500",
+              "stack": "AssertionError: expected response code to be 201 but got 500\n   at Object.eval sandbox-script.js:2:1"
+            }
+          },
+          {
+            "assertion": "Response has order id",
+            "error": {
+              "name": "AssertionError",
+              "message": "expected undefined to be a string",
+              "stack": "AssertionError: expected undefined to be a string\n   at Object.eval sandbox-script.js:6:1"
+            }
+          }
+        ]
+      },
+      {
+        "id": "exec-0003",
+        "item": { "id": "item-3", "name": "Fetch order by id" },
+        "request": { "method": "GET", "url": { "raw": "https://api.example.com/v1/orders/999" } },
+        "requestError": {
+          "name": "Error",
+          "code": "ECONNREFUSED",
+          "message": "connect ECONNREFUSED 10.0.0.7:443",
+          "stack": "Error: connect ECONNREFUSED 10.0.0.7:443"
+        },
+        "assertions": []
+      }
+    ],
+    "failures": []
+  }
+}

@@ -6,6 +6,9 @@ fastapi>=0.115.0
 uvicorn[standard]>=0.32.0
 pydantic>=2.9.0
 pydantic-settings>=2.6.0
+# Required by FastAPI to accept multipart/form-data, which the
+# documented ingestion endpoint uses (docs/10_API_SPECIFICATION.md s11).
+python-multipart>=0.0.20
 
 # PostgreSQL access. psycopg 3 is the current driver; the DATABASE_URL uses
 # the postgresql+psycopg:// scheme.

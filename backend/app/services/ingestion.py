@@ -1,0 +1,221 @@
+"""The ingestion service.
+
+Runs the documented pipeline, synchronously:
+
+    validate -> detect format -> select parser -> parse -> normalize
+             -> validate normalized -> persist -> summarise
+
+Order matters. Nothing is written until the whole report has been parsed and
+the normalized result validated, so a report that fails halfway cannot leave
+partial rows behind (docs/09_INGESTION_AND_PARSING.md section 28).
+
+What this service must not do: classify failures, calculate flakiness, call an
+LLM, or touch Jira. Ingestion answers "what did the test system report?" and
+stops there (docs/09_INGESTION_AND_PARSING.md sections 39, 40, 41).
+
+Reference: docs/09_INGESTION_AND_PARSING.md sections 5, 6, 28, 29, 30, 31, 54, 57
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.core.logging import get_logger
+from app.db.models import (
+    AnalysisStatus,
+    ExecutionStatus,
+    IngestionStatus,
+    TestRun,
+    TestRunStatus,
+)
+from app.ingestion import storage
+from app.ingestion.base import IngestionError, IngestionErrorCode, SourceFormat
+from app.ingestion.detection import detect_format, get_parser, supported_formats
+from app.ingestion.environment import resolve_environment
+from app.ingestion.normalized import NormalizedTestRun
+from app.repositories import ingestion as ingestion_repo
+
+logger = get_logger(__name__)
+
+
+@dataclass(slots=True)
+class IngestionResult:
+    """Everything the caller needs to understand what happened.
+
+    Every number here is counted from persisted rows. None is estimated, and
+    none comes from a summary attribute in the source report.
+    """
+
+    run: TestRun
+    parsed_count: int
+    failed_to_parse_count: int
+    failures_ready_for_analysis: int
+    issues: list[dict[str, str]]
+
+
+class IngestionService:
+    """Ingests one uploaded test-result file."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+        self._settings = get_settings()
+
+    def ingest(
+        self,
+        content: bytes,
+        *,
+        source_file_name: str | None = None,
+        run_name: str | None = None,
+    ) -> IngestionResult:
+        """Validate, parse and persist a report. Raises IngestionError."""
+        self._validate_upload(content)
+
+        source_format = detect_format(content)
+        if source_format is SourceFormat.UNKNOWN:
+            raise IngestionError(
+                IngestionErrorCode.UNSUPPORTED_FORMAT,
+                "The uploaded file is not a recognised test-result format.",
+                details={
+                    "supported_formats": [f.value for f in supported_formats()]
+                },
+            )
+
+        parser = get_parser(source_format)
+        normalized = parser.parse(content, source_file_name=source_file_name)
+        self._validate_normalized(normalized)
+
+        self._reject_duplicate_run(normalized)
+
+        # Only now, with a fully validated normalized result in hand, does
+        # anything get written.
+        stored_reference = storage.store_source_file(
+            content, original_file_name=source_file_name
+        )
+
+        environment = resolve_environment(self._session, normalized.environment)
+        partially = bool(normalized.issues)
+
+        run = ingestion_repo.persist_run(
+            self._session,
+            normalized,
+            run_status=TestRunStatus.PARSED,
+            ingestion_status=(
+                IngestionStatus.PARTIALLY_COMPLETED
+                if partially
+                else IngestionStatus.COMPLETED
+            ),
+            environment=environment,
+            source_file_name=source_file_name,
+            source_file_reference=stored_reference,
+            run_name_override=run_name,
+        )
+        # Failures exist but nothing has analysed them yet. Saying so plainly
+        # is what stops the UI implying triage has happened.
+        run.analysis_status = AnalysisStatus.NOT_ANALYZED
+        self._session.flush()
+
+        failures_ready = ingestion_repo.count_failures_for_run(self._session, run.id)
+
+        logger.info(
+            "Ingested test run",
+            extra={
+                "run_id": str(run.id),
+                "source_format": normalized.source_format,
+                "framework": normalized.framework,
+                "parsed": len(normalized.executions),
+                "unparsed": len(normalized.issues),
+                "failures_ready": failures_ready,
+            },
+        )
+
+        return IngestionResult(
+            run=run,
+            parsed_count=len(normalized.executions),
+            failed_to_parse_count=len(normalized.issues),
+            failures_ready_for_analysis=failures_ready,
+            issues=[
+                {"location": issue.location, "reason": issue.reason}
+                for issue in normalized.issues
+            ],
+        )
+
+    # -- validation ------------------------------------------------------
+
+    def _validate_upload(self, content: bytes) -> None:
+        """Reject an upload before any parsing begins."""
+        if not content:
+            raise IngestionError(
+                IngestionErrorCode.EMPTY_FILE, "The uploaded file is empty."
+            )
+        if not content.strip():
+            raise IngestionError(
+                IngestionErrorCode.EMPTY_FILE,
+                "The uploaded file contains only whitespace.",
+            )
+        limit = self._settings.max_upload_size_bytes
+        if len(content) > limit:
+            raise IngestionError(
+                IngestionErrorCode.FILE_TOO_LARGE,
+                f"The uploaded file exceeds the {limit} byte limit.",
+                details={"size_bytes": len(content), "limit_bytes": limit},
+            )
+
+    def _validate_normalized(self, normalized: NormalizedTestRun) -> None:
+        """Check the parsed result before anything is written.
+
+        A report the parser understood but which contains no usable execution
+        is not a successful ingestion - persisting an empty run would create a
+        record implying tests ran when none were readable.
+        """
+        if not normalized.executions:
+            raise IngestionError(
+                IngestionErrorCode.MISSING_REQUIRED_STRUCTURE,
+                "The report contained no readable test executions.",
+                details={
+                    "unparsed_records": len(normalized.issues),
+                    "issues": [
+                        {"location": i.location, "reason": i.reason}
+                        for i in normalized.issues[:10]
+                    ],
+                },
+            )
+
+        for index, execution in enumerate(normalized.executions):
+            if not execution.stable_test_identifier:
+                raise IngestionError(
+                    IngestionErrorCode.PARSER_ERROR,
+                    "A parsed execution has no stable test identifier.",
+                    details={"index": index},
+                )
+            if not isinstance(execution.status, ExecutionStatus):
+                raise IngestionError(
+                    IngestionErrorCode.PARSER_ERROR,
+                    "A parsed execution has an invalid status.",
+                    details={"index": index},
+                )
+
+    def _reject_duplicate_run(self, normalized: NormalizedTestRun) -> None:
+        """Refuse to ingest a run that is already stored.
+
+        Only applies when the source gave a stable run id. Without one, two
+        genuine executions of the same suite are indistinguishable, and
+        rejecting the second would silently discard real history
+        (docs/09_INGESTION_AND_PARSING.md sections 32, 33).
+        """
+        existing = ingestion_repo.find_existing_run(
+            self._session,
+            framework=normalized.framework,
+            external_run_id=normalized.external_run_id,
+        )
+        if existing is not None:
+            raise IngestionError(
+                IngestionErrorCode.DUPLICATE_RUN,
+                "This test run has already been ingested.",
+                details={
+                    "existing_run_id": str(existing.id),
+                    "external_run_id": normalized.external_run_id,
+                },
+            )

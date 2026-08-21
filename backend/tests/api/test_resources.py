@@ -96,10 +96,13 @@ class TestTestRunEndpoints:
     def test_newest_run_is_listed_first(
         self, client: TestClient, session: Session
     ) -> None:
+        # Explicit, well-separated start times. Wall-clock resolution on
+        # Windows is ~15ms, so two runs created back to back can share a
+        # timestamp and fall back to the random-UUID tie-breaker.
+        base = datetime.now(UTC) - timedelta(hours=2)
         suite = make_suite(session)
-        older = make_run(session, suite=suite)
-        session.flush()
-        newer = make_run(session, suite=suite)
+        older = make_run(session, suite=suite, started_at=base)
+        newer = make_run(session, suite=suite, started_at=base + timedelta(hours=1))
         session.flush()
 
         ids = [

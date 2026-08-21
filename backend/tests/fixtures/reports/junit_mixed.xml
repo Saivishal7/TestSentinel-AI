@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="Checkout Regression" tests="4" failures="1" errors="1" skipped="1"
+             time="12.345" timestamp="2026-08-20T09:15:00+00:00" hostname="ci-agent-04">
+    <properties>
+      <property name="browser" value="Chrome"/>
+      <property name="browser.version" value="141.0"/>
+      <property name="os" value="Windows"/>
+      <property name="environment" value="QA"/>
+      <property name="build.version" value="2.7.4"/>
+    </properties>
+    <testcase name="login_with_valid_credentials"
+              classname="com.example.checkout.LoginTest" time="1.204"/>
+    <testcase name="checkout_with_coupon"
+              classname="com.example.checkout.CheckoutTest" time="3.910">
+      <failure message="Expected 200 but got 500" type="java.lang.AssertionError">java.lang.AssertionError: Expected 200 but got 500
+	at com.example.checkout.CheckoutTest.checkout_with_coupon(CheckoutTest.java:88)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:568)</failure>
+      <system-out>POST /api/checkout coupon=SAVE10</system-out>
+      <system-err>payment-service responded 500</system-err>
+    </testcase>
+    <testcase name="payment_gateway_timeout"
+              classname="com.example.checkout.PaymentTest" time="30.001">
+      <error message="Connection timed out after 30000ms" type="java.net.SocketTimeoutException">java.net.SocketTimeoutException: Connection timed out after 30000ms
+	at com.example.checkout.PaymentTest.payment_gateway_timeout(PaymentTest.java:44)</error>
+    </testcase>
+    <testcase name="logout_clears_session"
+              classname="com.example.checkout.LoginTest" time="0.000">
+      <skipped message="Disabled pending fixture rework"/>
+    </testcase>
+  </testsuite>
+</testsuites>

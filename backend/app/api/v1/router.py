@@ -6,7 +6,7 @@ implemented by the phase that creates its data - they are listed rather than
 scaffolded, because an empty router that answers requests with nothing would
 misrepresent what the product can do:
 
-    evidence            section 18, 19   Phase 4  (ingestion produces it)
+    evidence            sections 18, 19  Phase 5+ (read endpoints)
     analysis            sections 20-25   Phase 7  (AI failure analysis)
     flakiness           sections 29-31   Phase 6  (flakiness engine)
     failure-signatures  section 32       Phase 8  (signatures)
@@ -29,9 +29,12 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.api.v1 import failures, test_cases, test_runs
+from app.api.v1 import failures, ingestion, test_cases, test_runs
 
 api_router = APIRouter()
+# Ingestion is registered before the test-run reads so its literal
+# /test-runs/ingest path is matched ahead of /test-runs/{run_id}.
+api_router.include_router(ingestion.router)
 api_router.include_router(test_runs.router)
 api_router.include_router(test_cases.router)
 api_router.include_router(failures.router)

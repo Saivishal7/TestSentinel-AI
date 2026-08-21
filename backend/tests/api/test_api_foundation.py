@@ -68,12 +68,17 @@ class TestApplicationStartup:
     def test_only_documented_endpoints_are_exposed(
         self, client: TestClient
     ) -> None:
-        """No speculative or convenience routes beyond this phase's scope."""
+        """No speculative or convenience routes beyond the implemented scope.
+
+        Grows only when a phase implements a documented capability. Phase 4
+        added exactly one route: ingestion.
+        """
         spec = client.get("/openapi.json").json()
         assert set(spec["paths"]) == {
             "/health",
             "/health/ready",
             f"{API}/test-runs",
+            f"{API}/test-runs/ingest",
             f"{API}/test-runs/{{run_id}}",
             f"{API}/test-runs/{{run_id}}/executions",
             f"{API}/test-cases",
@@ -83,13 +88,23 @@ class TestApplicationStartup:
             f"{API}/failures/{{failure_id}}",
         }
 
-    def test_no_write_endpoints_yet(self, client: TestClient) -> None:
-        """Writes arrive with the workflows that own them, not before."""
+    def test_the_only_write_endpoint_is_ingestion(
+        self, client: TestClient
+    ) -> None:
+        """Every other write arrives with the workflow that owns it.
+
+        Analyse, review, Jira draft/approve/submit and quarantine are all
+        documented writes that belong to later phases and must stay absent
+        until then.
+        """
         spec = client.get("/openapi.json").json()
-        methods = {
-            method for path in spec["paths"].values() for method in path
+        writes = {
+            (path, method)
+            for path, methods in spec["paths"].items()
+            for method in methods
+            if method != "get"
         }
-        assert methods == {"get"}
+        assert writes == {(f"{API}/test-runs/ingest", "post")}
 
 
 class TestApiVersioning:

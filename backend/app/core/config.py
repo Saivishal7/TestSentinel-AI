@@ -54,6 +54,15 @@ class Settings(BaseSettings):
     # (docs/14_DEPLOYMENT_AND_CONFIGURATION.md section 39).
     database_connect_timeout_seconds: int = Field(default=5, ge=1, le=60)
 
+    # -- Ingestion / artifact storage --------------------------------------
+    # Uploads are bounded so a single request cannot exhaust memory or disk
+    # (docs/09_INGESTION_AND_PARSING.md section 7).
+    max_upload_size_bytes: int = Field(default=25 * 1024 * 1024, ge=1024)
+    # Root for stored source artifacts. Files are written under a generated
+    # id, never under a caller-supplied name
+    # (docs/14_DEPLOYMENT_AND_CONFIGURATION.md sections 36, 37).
+    artifact_storage_dir: str = "storage"
+
     # -- Server / CORS -----------------------------------------------------
     backend_host: str = "127.0.0.1"
     backend_port: int = 8000

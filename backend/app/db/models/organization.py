@@ -46,6 +46,15 @@ class Environment(UUIDPrimaryKeyMixin, TimestampMixin, DemoDataMixin, Base):
     build_version: Mapped[str | None] = mapped_column(String(100))
     configuration_metadata: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
 
+    # Deterministic identity, derived by ingestion from the documented
+    # attributes above so re-ingesting the same environment reuses this row
+    # instead of accumulating near-duplicates
+    # (docs/06_DATA_MODEL.md section 38). Nullable: an environment created by
+    # any other means has no derived key, and PostgreSQL treats NULLs as
+    # distinct under a UNIQUE constraint. See app/ingestion/environment.py for
+    # exactly which fields participate.
+    environment_key: Mapped[str | None] = mapped_column(String(64))
+
     test_suites: Mapped[list[TestSuite]] = relationship(back_populates="environment")
     test_runs: Mapped[list[TestRun]] = relationship(back_populates="environment")
     test_executions: Mapped[list[TestExecution]] = relationship(
@@ -53,6 +62,7 @@ class Environment(UUIDPrimaryKeyMixin, TimestampMixin, DemoDataMixin, Base):
     )
 
     __table_args__ = (
+        UniqueConstraint("environment_key", name="uq_environments_key"),
         # Environment breakdowns are a documented flakiness view
         # (docs/08_FLAKINESS_ENGINE.md section 56).
         Index("ix_environments_name", "name"),
