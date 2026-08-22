@@ -9,8 +9,6 @@ misrepresent what the product can do:
     evidence            sections 18, 19  not yet (Phase 5 returns evidence
                                          identifiers on historical failures;
                                          the fetch endpoints are unbuilt)
-    failure-signatures  section 32       Phase 8  (signatures)
-    failure-clusters    section 33       Phase 8  (clustering)
     quarantine          sections 34, 35  Phase 9  (human review)
     reviews / feedback  sections 27, 28  Phase 9  (human review)
     jira-drafts         sections 36-43   Phase 10 (Jira integration)
@@ -34,6 +32,7 @@ from app.api.v1 import (
     failures,
     flakiness,
     ingestion,
+    patterns,
     test_cases,
     test_runs,
 )
@@ -47,3 +46,4 @@ api_router.include_router(test_cases.router)
 api_router.include_router(failures.router)
 api_router.include_router(flakiness.router)
 api_router.include_router(analysis.router)
+api_router.include_router(patterns.router)

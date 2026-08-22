@@ -128,6 +128,13 @@ class FailureCluster(UUIDPrimaryKeyMixin, TimestampMixin, DemoDataMixin, Base):
             name="ck_failure_clusters_counts_positive",
         ),
         Index("ix_failure_clusters_status", "status"),
+        # Every failure assigned a pattern looks up the cluster representing
+        # its signature, so this FK is on the hot path of ingestion rather
+        # than only of reporting.
+        Index(
+            "ix_failure_clusters_representative_signature_id",
+            "representative_signature_id",
+        ),
     )
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid

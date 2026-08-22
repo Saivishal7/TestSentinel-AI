@@ -70,6 +70,10 @@ class TestApplicationStartup:
             f"{API}/failures/{{failure_id}}/analyses",
             f"{API}/flakiness/tests",
             f"{API}/analysis/{{analysis_id}}",
+            f"{API}/failure-signatures",
+            f"{API}/failure-signatures/{{signature_id}}",
+            f"{API}/failure-clusters",
+            f"{API}/failure-clusters/{{cluster_id}}",
         } <= set(spec["paths"])
 
     def test_only_documented_endpoints_are_exposed(
@@ -79,8 +83,8 @@ class TestApplicationStartup:
 
         Grows only when a phase implements a documented capability. Phase 4
         added exactly one route (ingestion), Phase 5 two historical-
-        intelligence reads, Phase 6 two flakiness reads, and Phase 7 the
-        AI-analysis endpoints.
+        intelligence reads, Phase 6 two flakiness reads, Phase 7 the
+        AI-analysis endpoints, and Phase 8 six pattern reads.
         """
         spec = client.get("/openapi.json").json()
         assert set(spec["paths"]) == {
@@ -103,6 +107,12 @@ class TestApplicationStartup:
             f"{API}/failures/{{failure_id}}/analyses",
             f"{API}/flakiness/tests",
             f"{API}/analysis/{{analysis_id}}",
+            f"{API}/failure-signatures",
+            f"{API}/failure-signatures/{{signature_id}}",
+            f"{API}/failure-signatures/{{signature_id}}/failures",
+            f"{API}/failure-clusters",
+            f"{API}/failure-clusters/{{cluster_id}}",
+            f"{API}/failure-clusters/{{cluster_id}}/failures",
         }
 
     def test_writes_are_limited_to_ingestion_and_analysis(

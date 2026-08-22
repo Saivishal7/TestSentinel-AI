@@ -48,6 +48,7 @@ from app.ingestion.environment import resolve_environment
 from app.ingestion.normalized import NormalizedTestRun
 from app.repositories import ingestion as ingestion_repo
 from app.services.flakiness import FlakinessService
+from app.services.patterns import FailurePatternService
 
 logger = get_logger(__name__)
 
@@ -135,6 +136,14 @@ class IngestionService:
         # inside the same transaction as the executions it describes.
         recalculated = FlakinessService(self._session).recalculate_for_run(run.id)
 
+        # Every failure this run produced gets its normalized signature and
+        # joins the cluster representing that pattern, so recurrence is
+        # visible as soon as the run lands
+        # (docs/05_SYSTEM_ARCHITECTURE.md section 20). Deterministic, scoped
+        # to this run, and it writes only the two grouping keys - no source
+        # artifact is touched.
+        patterns = FailurePatternService(self._session).assign_for_run(run.id)
+
         failures_ready = ingestion_repo.count_failures_for_run(self._session, run.id)
 
         logger.info(
@@ -147,6 +156,7 @@ class IngestionService:
                 "unparsed": len(normalized.issues),
                 "failures_ready": failures_ready,
                 "flakiness_recalculated": len(recalculated),
+                "patterns_assigned": len(patterns),
             },
         )
 
