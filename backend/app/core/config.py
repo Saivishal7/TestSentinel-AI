@@ -118,12 +118,23 @@ class Settings(BaseSettings):
     ai_max_evidence_items: int = Field(default=12, ge=1, le=100)
     ai_max_historical_failures: int = Field(default=5, ge=0, le=50)
 
-    # -- Jira (optional; no integration implemented yet) ------------------
-    # Credentials are deliberately absent: the Jira authentication mechanism
-    # is left to the deployment by docs/12_JIRA INTEGRATION.md section 8 and
-    # has not been decided.
+    # -- Jira (optional) ---------------------------------------------------
+    # docs/12_JIRA INTEGRATION.md section 8 leaves the authentication
+    # mechanism to the deployment, and docs/14 section 7 names a single
+    # JIRA_AUTHENTICATION_CONFIGURATION without fixing its shape. These two
+    # settings are that configuration for Jira Cloud, whose documented REST
+    # mechanism is HTTP Basic with an account email and an API token. The
+    # token is a SecretStr and is registered for log redaction below.
     jira_base_url: str | None = None
     jira_project_key: str | None = None
+    jira_user_email: str | None = None
+    jira_api_token: SecretStr | None = None
+    # docs/12 section 11 names Bug as the default issue type while allowing
+    # the configured project to require another.
+    jira_issue_type: str = "Bug"
+    # An external call must never block indefinitely
+    # (docs/14 sections 38, 39).
+    jira_request_timeout_seconds: float = Field(default=30.0, gt=0, le=300)
 
     # -- Validators --------------------------------------------------------
     @field_validator("log_level")
@@ -145,12 +156,21 @@ class Settings(BaseSettings):
             raise ValueError("AI_PROVIDER must be 'anthropic' or 'openai' when set")
         return normalized
 
-    @field_validator("ai_model", "jira_base_url", "jira_project_key")
+    @field_validator(
+        "ai_model", "jira_base_url", "jira_project_key", "jira_user_email"
+    )
     @classmethod
     def _blank_to_none(cls, value: str | None) -> str | None:
         if value is None or not value.strip():
             return None
         return value.strip()
+
+    @field_validator("jira_issue_type")
+    @classmethod
+    def _default_issue_type(cls, value: str) -> str:
+        """A blank setting falls back to the documented default rather than
+        submitting an empty issue type (docs/12 section 11)."""
+        return value.strip() or "Bug"
 
     # -- Derived helpers ---------------------------------------------------
     @property
@@ -179,16 +199,28 @@ class Settings(BaseSettings):
 
     @property
     def jira_configured(self) -> bool:
-        """True when the minimum Jira settings are present.
+        """True when every setting a Jira call needs is present.
 
-        Configuration presence only — never a verified connection.
+        Configuration presence only — never a verified connection. A
+        configured integration is reported as configured, and only an actual
+        successful check may report it as connected
+        (docs/12_JIRA INTEGRATION.md section 6).
         """
-        return self.jira_base_url is not None and self.jira_project_key is not None
+        return (
+            self.jira_base_url is not None
+            and self.jira_project_key is not None
+            and self.jira_user_email is not None
+            and self.jira_api_token is not None
+        )
 
     def secret_values(self) -> list[str]:
         """Concrete secret strings, for log redaction."""
         secrets: list[str] = []
-        for candidate in (self.anthropic_api_key, self.openai_api_key):
+        for candidate in (
+            self.anthropic_api_key,
+            self.openai_api_key,
+            self.jira_api_token,
+        ):
             if candidate is not None:
                 value = candidate.get_secret_value()
                 if value:

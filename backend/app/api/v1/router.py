@@ -9,11 +9,9 @@ misrepresent what the product can do:
     evidence            sections 18, 19  not yet (Phase 5 returns evidence
                                          identifiers on historical failures;
                                          the fetch endpoints are unbuilt)
-    jira-drafts         sections 36-43   Phase 10 (Jira integration)
     dashboard           section 44       Phase 12 (analytics)
     suites              section 45       Phase 12 (suite health)
     search              section 47       Phase 12 (unified search)
-    integrations        sections 49, 50  Phase 10 (Jira integration)
 
 Health lives at the root path, not under /api/v1
 (docs/10_API_SPECIFICATION.md section 51).
@@ -30,6 +28,8 @@ from app.api.v1 import (
     failures,
     flakiness,
     ingestion,
+    integrations,
+    jira,
     patterns,
     quarantine,
     review,
@@ -49,3 +49,5 @@ api_router.include_router(analysis.router)
 api_router.include_router(patterns.router)
 api_router.include_router(review.router)
 api_router.include_router(quarantine.router)
+api_router.include_router(jira.router)
+api_router.include_router(integrations.router)

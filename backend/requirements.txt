@@ -25,3 +25,10 @@ alembic>=1.14.0
 # is installed or configured.
 anthropic>=1.0.0
 openai>=3.0.0
+
+# HTTP client for the Jira REST integration. Already present as a test
+# dependency (FastAPI's TestClient uses it); promoted to runtime because the
+# Jira adapter needs real timeouts and connection handling. The import is
+# lazy, so the application still starts and serves every non-Jira endpoint
+# when it is absent (docs/12_JIRA INTEGRATION.md section 43).
+httpx>=0.27.0

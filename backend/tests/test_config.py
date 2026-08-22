@@ -124,15 +124,48 @@ class TestIntegrationConfigurationFlags:
             is False
         )
 
-    def test_jira_requires_base_url_and_project_key(self) -> None:
+    def test_jira_requires_every_setting_a_call_needs(self) -> None:
+        """Location alone is not configuration.
+
+        A base URL and project key cannot authenticate, so reporting them as
+        "configured" would promise a submission the integration could not
+        make. Every setting the Jira client actually uses is required
+        (docs/12_JIRA INTEGRATION.md sections 7, 8).
+        """
         assert _settings().jira_configured is False
-        assert _settings(jira_base_url="https://x.atlassian.net").jira_configured is False
+        assert (
+            _settings(jira_base_url="https://x.atlassian.net").jira_configured
+            is False
+        )
         assert (
             _settings(
                 jira_base_url="https://x.atlassian.net", jira_project_key="PROJ"
             ).jira_configured
+            is False
+        )
+        assert (
+            _settings(
+                jira_base_url="https://x.atlassian.net",
+                jira_project_key="PROJ",
+                jira_user_email="qa@example.com",
+            ).jira_configured
+            is False
+        )
+        assert (
+            _settings(
+                jira_base_url="https://x.atlassian.net",
+                jira_project_key="PROJ",
+                jira_user_email="qa@example.com",
+                jira_api_token="token-value",
+            ).jira_configured
             is True
         )
+
+    def test_jira_issue_type_defaults_to_bug(self) -> None:
+        """docs/12 section 11 names Bug as the default issue type."""
+        assert _settings().jira_issue_type == "Bug"
+        assert _settings(jira_issue_type="   ").jira_issue_type == "Bug"
+        assert _settings(jira_issue_type="Defect").jira_issue_type == "Defect"
 
 
 class TestSecretHandling:

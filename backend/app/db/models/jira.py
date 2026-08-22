@@ -42,9 +42,10 @@ from app.db.models.enums import FailureClassification, JiraDraftStatus
 from app.db.session import Base
 
 if TYPE_CHECKING:
-    from app.db.models.analysis import AIAnalysis
+    from app.db.models.analysis import AIAnalysis, Recommendation
     from app.db.models.execution import TestRun
     from app.db.models.failure import Failure
+    from app.db.models.review import HumanReview
 
 
 class JiraDraft(UUIDPrimaryKeyMixin, TimestampMixin, DemoDataMixin, Base):
@@ -76,6 +77,17 @@ class JiraDraft(UUIDPrimaryKeyMixin, TimestampMixin, DemoDataMixin, Base):
     )
     test_run_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("test_runs.id", ondelete="RESTRICT")
+    )
+    # The advisory recommendation and the human decision this draft was
+    # raised from. Both are needed for the documented traceability chain
+    # TestRun -> ... -> Recommendation -> HumanReview -> JiraDraft, and both
+    # are pinned at creation so a later analysis or review cannot silently
+    # re-aim an existing draft (docs/12 section 30; docs/06 section 29).
+    recommendation_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("recommendations.id", ondelete="SET NULL")
+    )
+    human_review_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("human_reviews.id", ondelete="SET NULL")
     )
 
     # -- Draft content ---------------------------------------------------
@@ -111,6 +123,8 @@ class JiraDraft(UUIDPrimaryKeyMixin, TimestampMixin, DemoDataMixin, Base):
 
     failure: Mapped[Failure] = relationship(back_populates="jira_drafts")
     analysis: Mapped[AIAnalysis | None] = relationship(back_populates="jira_drafts")
+    recommendation: Mapped[Recommendation | None] = relationship()
+    human_review: Mapped[HumanReview | None] = relationship()
     test_run: Mapped[TestRun | None] = relationship()
     jira_issue: Mapped[JiraIssue | None] = relationship(
         back_populates="jira_draft", uselist=False
@@ -130,6 +144,7 @@ class JiraDraft(UUIDPrimaryKeyMixin, TimestampMixin, DemoDataMixin, Base):
             name="ck_jira_drafts_approved_has_timestamp",
         ),
         Index("ix_jira_drafts_failure_id", "failure_id"),
+        Index("ix_jira_drafts_analysis_id", "analysis_id"),
         Index("ix_jira_drafts_status", "status"),
         Index("ix_jira_drafts_created_at", "created_at"),
     )

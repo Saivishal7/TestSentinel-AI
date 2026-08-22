@@ -78,6 +78,15 @@ class TestApplicationStartup:
             f"{API}/analysis/{{analysis_id}}/feedback",
             f"{API}/quarantine/recommendations",
             f"{API}/quarantine/{{review_id}}",
+            f"{API}/failures/{{failure_id}}/jira-draft",
+            f"{API}/jira-drafts",
+            f"{API}/jira-drafts/{{draft_id}}",
+            f"{API}/jira-drafts/{{draft_id}}/approve",
+            f"{API}/jira-drafts/{{draft_id}}/reject",
+            f"{API}/jira-drafts/{{draft_id}}/submit",
+            f"{API}/jira-issues/{{issue_id}}",
+            f"{API}/integrations",
+            f"{API}/integrations/{{integration_id}}/test",
         } <= set(spec["paths"])
 
     def test_only_documented_endpoints_are_exposed(
@@ -89,7 +98,8 @@ class TestApplicationStartup:
         added exactly one route (ingestion), Phase 5 two historical-
         intelligence reads, Phase 6 two flakiness reads, Phase 7 the
         AI-analysis endpoints, Phase 8 six pattern reads, and Phase 9 the
-        four documented human-review, feedback and quarantine paths.
+        four documented human-review, feedback and quarantine paths, and
+        Phase 10 the documented Jira draft and integration paths.
         """
         spec = client.get("/openapi.json").json()
         assert set(spec["paths"]) == {
@@ -122,19 +132,30 @@ class TestApplicationStartup:
             f"{API}/analysis/{{analysis_id}}/feedback",
             f"{API}/quarantine/recommendations",
             f"{API}/quarantine/{{review_id}}",
+            f"{API}/failures/{{failure_id}}/jira-draft",
+            f"{API}/jira-drafts",
+            f"{API}/jira-drafts/{{draft_id}}",
+            f"{API}/jira-drafts/{{draft_id}}/approve",
+            f"{API}/jira-drafts/{{draft_id}}/reject",
+            f"{API}/jira-drafts/{{draft_id}}/submit",
+            f"{API}/jira-issues/{{issue_id}}",
+            f"{API}/integrations",
+            f"{API}/integrations/{{integration_id}}/test",
         }
 
-    def test_writes_are_limited_to_ingestion_analysis_and_review(
+    def test_writes_are_limited_to_documented_workflows(
         self, client: TestClient
     ) -> None:
-        """Every other write arrives with the workflow that owns it.
+        """Every write arrives with the workflow that owns it.
 
-        Jira draft, approve and submit are documented writes that belong to
-        Phase 10 and must stay absent until then. Analysis is a write because
-        it persists a new AIAnalysis version; the three Phase 9 writes each
-        persist a human decision. None of them mutates a failure's source
-        data, an AIAnalysis, or any evidence, and none performs an external
-        action.
+        Analysis persists a new AIAnalysis version; the Phase 9 writes each
+        persist a human decision; the Phase 10 writes prepare, review and
+        submit a Jira defect. None mutates a failure's source data, an
+        AIAnalysis, or any evidence.
+
+        Exactly two of them reach an external system - the Jira submit and
+        the integration connection test - and both require configuration the
+        others do not (docs/12 sections 26, 27).
         """
         spec = client.get("/openapi.json").json()
         writes = {
@@ -150,6 +171,12 @@ class TestApplicationStartup:
             (f"{API}/failures/{{failure_id}}/review", "post"),
             (f"{API}/analysis/{{analysis_id}}/feedback", "post"),
             (f"{API}/quarantine/{{review_id}}", "post"),
+            (f"{API}/failures/{{failure_id}}/jira-draft", "post"),
+            (f"{API}/jira-drafts/{{draft_id}}", "patch"),
+            (f"{API}/jira-drafts/{{draft_id}}/approve", "post"),
+            (f"{API}/jira-drafts/{{draft_id}}/reject", "post"),
+            (f"{API}/jira-drafts/{{draft_id}}/submit", "post"),
+            (f"{API}/integrations/{{integration_id}}/test", "post"),
         }
 
 

@@ -75,9 +75,13 @@ class TestUnverifiedIntegrationsAreNeverReportedConnected:
 
         monkeypatch.setenv("JIRA_BASE_URL", "https://example.atlassian.net")
         monkeypatch.setenv("JIRA_PROJECT_KEY", "PROJ")
+        monkeypatch.setenv("JIRA_USER_EMAIL", "qa@example.com")
+        monkeypatch.setenv("JIRA_API_TOKEN", "placeholder-token")
         reset_settings_cache()
 
         jira = client.get("/health/ready").json()["dependencies"]["jira"]
+        # Configuration is present, but nothing has been verified, so the
+        # status must never be CONNECTED.
         assert jira["status"] == "CONFIGURED"
         assert jira["status"] != "CONNECTED"
         assert jira["verified"] is False
