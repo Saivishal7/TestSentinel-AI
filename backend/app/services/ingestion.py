@@ -49,6 +49,7 @@ from app.ingestion.normalized import NormalizedTestRun
 from app.repositories import ingestion as ingestion_repo
 from app.services.flakiness import FlakinessService
 from app.services.patterns import FailurePatternService
+from app.services.quarantine import QuarantineReviewService
 
 logger = get_logger(__name__)
 
@@ -144,6 +145,13 @@ class IngestionService:
         # artifact is touched.
         patterns = FailurePatternService(self._session).assign_for_run(run.id)
 
+        # A test whose recalculated flakiness reaches HIGH or CRITICAL becomes
+        # eligible for quarantine review, which is a recommendation awaiting a
+        # human, never an action (docs/08_FLAKINESS_ENGINE.md sections 28, 29).
+        # Nothing is disabled, skipped or modified; at most one open
+        # recommendation exists per test, so repeated runs do not pile up.
+        quarantine = QuarantineReviewService(self._session).evaluate_for_run(run.id)
+
         failures_ready = ingestion_repo.count_failures_for_run(self._session, run.id)
 
         logger.info(
@@ -157,6 +165,7 @@ class IngestionService:
                 "failures_ready": failures_ready,
                 "flakiness_recalculated": len(recalculated),
                 "patterns_assigned": len(patterns),
+                "quarantine_recommendations": len(quarantine),
             },
         )
 

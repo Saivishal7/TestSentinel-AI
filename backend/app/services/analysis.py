@@ -331,6 +331,18 @@ class AIAnalysisService:
             ),
         )
 
+        # A QUARANTINE_REVIEW recommendation links to the quarantine workflow
+        # so a reviewer sees why review was raised. The flakiness gate still
+        # decides whether a review exists at all - the model's recommendation
+        # never creates one on its own (docs/08 section 28; docs/16 section
+        # 16). Nothing is disabled, skipped or modified either way.
+        if recommendation_type is RecommendationType.QUARANTINE_REVIEW:
+            from app.services.quarantine import QuarantineReviewService
+
+            QuarantineReviewService(self._session).evaluate_for_failure(
+                failure, recommendation
+            )
+
         logger.info(
             "AI analysis completed",
             extra={

@@ -74,6 +74,10 @@ class TestApplicationStartup:
             f"{API}/failure-signatures/{{signature_id}}",
             f"{API}/failure-clusters",
             f"{API}/failure-clusters/{{cluster_id}}",
+            f"{API}/failures/{{failure_id}}/review",
+            f"{API}/analysis/{{analysis_id}}/feedback",
+            f"{API}/quarantine/recommendations",
+            f"{API}/quarantine/{{review_id}}",
         } <= set(spec["paths"])
 
     def test_only_documented_endpoints_are_exposed(
@@ -84,7 +88,8 @@ class TestApplicationStartup:
         Grows only when a phase implements a documented capability. Phase 4
         added exactly one route (ingestion), Phase 5 two historical-
         intelligence reads, Phase 6 two flakiness reads, Phase 7 the
-        AI-analysis endpoints, and Phase 8 six pattern reads.
+        AI-analysis endpoints, Phase 8 six pattern reads, and Phase 9 the
+        four documented human-review, feedback and quarantine paths.
         """
         spec = client.get("/openapi.json").json()
         assert set(spec["paths"]) == {
@@ -113,17 +118,23 @@ class TestApplicationStartup:
             f"{API}/failure-clusters",
             f"{API}/failure-clusters/{{cluster_id}}",
             f"{API}/failure-clusters/{{cluster_id}}/failures",
+            f"{API}/failures/{{failure_id}}/review",
+            f"{API}/analysis/{{analysis_id}}/feedback",
+            f"{API}/quarantine/recommendations",
+            f"{API}/quarantine/{{review_id}}",
         }
 
-    def test_writes_are_limited_to_ingestion_and_analysis(
+    def test_writes_are_limited_to_ingestion_analysis_and_review(
         self, client: TestClient
     ) -> None:
         """Every other write arrives with the workflow that owns it.
 
-        Review, Jira draft/approve/submit and quarantine are all documented
-        writes that belong to later phases and must stay absent until then.
-        Analysis is a write because it persists a new AIAnalysis version; it
-        never mutates the failure or its evidence.
+        Jira draft, approve and submit are documented writes that belong to
+        Phase 10 and must stay absent until then. Analysis is a write because
+        it persists a new AIAnalysis version; the three Phase 9 writes each
+        persist a human decision. None of them mutates a failure's source
+        data, an AIAnalysis, or any evidence, and none performs an external
+        action.
         """
         spec = client.get("/openapi.json").json()
         writes = {
@@ -136,6 +147,9 @@ class TestApplicationStartup:
             (f"{API}/test-runs/ingest", "post"),
             (f"{API}/failures/{{failure_id}}/analyze", "post"),
             (f"{API}/failures/{{failure_id}}/reanalyze", "post"),
+            (f"{API}/failures/{{failure_id}}/review", "post"),
+            (f"{API}/analysis/{{analysis_id}}/feedback", "post"),
+            (f"{API}/quarantine/{{review_id}}", "post"),
         }
 
 

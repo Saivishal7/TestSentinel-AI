@@ -30,6 +30,7 @@ from sqlalchemy import (
     String,
     Text,
     Uuid,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -182,6 +183,17 @@ class QuarantineReview(UUIDPrimaryKeyMixin, TimestampMixin, DemoDataMixin, Base)
         ),
         Index("ix_quarantine_reviews_test_case_id", "test_case_id"),
         Index("ix_quarantine_reviews_status", "status"),
+        # At most one undecided recommendation per test case. Flakiness is
+        # recalculated on every ingested run, so without this a persistently
+        # unstable test would accumulate one recommendation per run. Partial
+        # rather than total: every decided review is kept, so the history of
+        # what was recommended and how it was answered stays complete.
+        Index(
+            "uq_quarantine_reviews_one_open_per_test_case",
+            "test_case_id",
+            unique=True,
+            postgresql_where=text("status = 'RECOMMENDED'"),
+        ),
     )
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid

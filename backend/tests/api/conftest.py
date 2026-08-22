@@ -19,7 +19,9 @@ from sqlalchemy.orm import Session
 # Reuse the Phase 2 database fixtures and factories rather than duplicating
 # them: identical setup, identical safety guard on the database name.
 from tests.db.conftest import (  # noqa: F401
+    make_analysis,
     make_execution,
+    make_execution_sequence,
     make_failure,
     make_run,
     make_suite,

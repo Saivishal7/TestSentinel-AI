@@ -79,3 +79,77 @@ class TestDatabaseUnavailable:
         response = client.get(f"{API}/test-runs/not-a-uuid")
         assert response.status_code == 422
         assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
+class TestHumanReviewDuringOutage:
+    """A human decision must never appear to have been recorded when it was not.
+
+    This is the review workflow's version of docs/16 section 52: the request
+    reaching the backend is not the decision being stored.
+    """
+
+    def test_submitting_a_review_reports_unavailable(
+        self, client: TestClient
+    ) -> None:
+        response = client.post(
+            f"{API}/failures/{uuid.uuid4()}/review", json={"decision": "REJECT"}
+        )
+        assert response.status_code == 503
+        body = response.json()
+        assert body["error"]["code"] == "DATABASE_ERROR"
+        # Not a 201 with an invented decision record.
+        assert "data" not in body
+
+    def test_review_state_reports_unavailable_not_not_found(
+        self, client: TestClient
+    ) -> None:
+        """An outage is not "this failure has never been reviewed"."""
+        response = client.get(f"{API}/failures/{uuid.uuid4()}/review")
+        assert response.status_code == 503
+        assert response.json()["error"]["code"] == "DATABASE_ERROR"
+
+    def test_submitting_feedback_reports_unavailable(
+        self, client: TestClient
+    ) -> None:
+        response = client.post(
+            f"{API}/analysis/{uuid.uuid4()}/feedback",
+            json={"feedback_type": "CORRECT"},
+        )
+        assert response.status_code == 503
+        assert response.json()["error"]["code"] == "DATABASE_ERROR"
+
+    def test_quarantine_listing_reports_unavailable_not_empty(
+        self, client: TestClient
+    ) -> None:
+        response = client.get(f"{API}/quarantine/recommendations")
+        assert response.status_code == 503
+        assert "data" not in response.json()
+
+    def test_deciding_a_quarantine_review_reports_unavailable(
+        self, client: TestClient
+    ) -> None:
+        response = client.post(
+            f"{API}/quarantine/{uuid.uuid4()}", json={"decision": "ACCEPT"}
+        )
+        assert response.status_code == 503
+        assert response.json()["error"]["code"] == "DATABASE_ERROR"
+
+    def test_review_outage_leaks_no_connection_details(
+        self, client: TestClient
+    ) -> None:
+        body = client.post(
+            f"{API}/failures/{uuid.uuid4()}/review", json={"decision": "REJECT"}
+        ).text.lower()
+        for leaked in ("postgresql", "psycopg", "password", "5432", "traceback"):
+            assert leaked not in body
+
+    def test_review_validation_still_precedes_database_access(
+        self, client: TestClient
+    ) -> None:
+        """An undocumented decision is refused without reaching the database."""
+        response = client.post(
+            f"{API}/failures/{uuid.uuid4()}/review",
+            json={"decision": "APPROVE_EVERYTHING"},
+        )
+        assert response.status_code == 422
+        assert response.json()["error"]["code"] == "VALIDATION_ERROR"
