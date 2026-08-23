@@ -1,94 +1,151 @@
 /**
  * Primary navigation.
  *
- * These are exactly the sections listed in docs/11_FRONTEND_UI.md section 4,
- * with routes from section 62. Nothing is added here that the documentation
- * does not define.
+ * The sections are the ones listed in docs/11_FRONTEND_UI.md section 4, with
+ * routes from section 62. Three entries beyond that list are included because
+ * each is a documented product capability with a backend endpoint behind it,
+ * not an invented menu item:
  *
- * `phase` records which implementation phase builds each section, so the
- * foundation build can tell the user honestly what is not yet available
- * instead of showing an empty screen that looks broken.
+ *   Upload Results     docs/11 section 14 (the ingestion screen)
+ *   Test Cases         docs/11 sections 35, 62 (route and detail page)
+ *   Failure Signatures docs/11 sections 33, 62 (route and detail page)
+ *   Quarantine         docs/11 section 32 (quarantine review)
+ *
+ * Grouping follows the investigation workflow — what ran, what failed, what
+ * the evidence says, what to do — rather than mirroring the API surface.
  */
 
-export interface NavSection {
-  /** Route path (docs/11_FRONTEND_UI.md section 62). */
+import type { IconName } from '../components/ui/Icon';
+
+export interface NavItem {
   path: string;
   label: string;
-  /** What the screen will do, once implemented. */
-  description: string;
-  /** Implementation phase from docs/15_IMPLEMENTATION_PLAN.md section 7. */
-  phase: string;
+  icon: IconName;
+  /** Used as the page's default title and in the document title. */
+  title: string;
+  /** Matches child routes too, so a detail page keeps its parent active. */
+  matchPrefix?: string;
 }
 
-export const NAV_SECTIONS: readonly NavSection[] = [
+export interface NavGroup {
+  label: string;
+  items: NavItem[];
+}
+
+export const NAV_GROUPS: readonly NavGroup[] = [
   {
-    path: '/dashboard',
-    label: 'Dashboard',
-    description:
-      'Automation quality overview: execution summary, failure distribution, and what needs attention.',
-    phase: 'Phase 12 — Dashboard and Analytics',
+    label: 'Overview',
+    items: [
+      { path: '/dashboard', label: 'Dashboard', icon: 'dashboard', title: 'Dashboard' },
+    ],
   },
   {
-    path: '/test-runs',
-    label: 'Test Runs',
-    description:
-      'Ingested test executions, their results, and navigation into individual failures.',
-    phase: 'Phase 4 — Test-Result Ingestion',
+    label: 'Testing',
+    items: [
+      {
+        path: '/test-runs',
+        label: 'Test Runs',
+        icon: 'runs',
+        title: 'Test Runs',
+        matchPrefix: '/test-runs',
+      },
+      {
+        path: '/test-runs/ingest',
+        label: 'Upload Results',
+        icon: 'upload',
+        title: 'Upload Test Results',
+      },
+      {
+        path: '/test-cases',
+        label: 'Test Cases',
+        icon: 'file',
+        title: 'Test Cases',
+        matchPrefix: '/test-cases',
+      },
+      { path: '/suites', label: 'Suites', icon: 'suite', title: 'Suites' },
+    ],
   },
   {
-    path: '/failures',
-    label: 'Failures',
-    description:
-      'The central triage workspace: failures, classifications, evidence, and AI analysis.',
-    phase: 'Phase 7 — AI Failure Analysis',
+    label: 'Triage',
+    items: [
+      {
+        path: '/failures',
+        label: 'Failures',
+        icon: 'failures',
+        title: 'Failures',
+        matchPrefix: '/failures',
+      },
+      {
+        path: '/quarantine',
+        label: 'Quarantine',
+        icon: 'shield',
+        title: 'Quarantine Review',
+      },
+      {
+        path: '/jira-drafts',
+        label: 'Jira Drafts',
+        icon: 'jira',
+        title: 'Jira Drafts',
+        matchPrefix: '/jira-drafts',
+      },
+    ],
   },
   {
-    path: '/flaky-tests',
-    label: 'Flaky Tests',
-    description:
-      'Tests with unstable historical behaviour, their flakiness metrics, and quarantine recommendations.',
-    phase: 'Phase 6 — Flakiness Engine',
+    label: 'Intelligence',
+    items: [
+      { path: '/flaky-tests', label: 'Flaky Tests', icon: 'flaky', title: 'Flaky Tests' },
+      {
+        path: '/failure-signatures',
+        label: 'Failure Signatures',
+        icon: 'signature',
+        title: 'Failure Signatures',
+        matchPrefix: '/failure-signatures',
+      },
+      {
+        path: '/failure-clusters',
+        label: 'Failure Clusters',
+        icon: 'cluster',
+        title: 'Failure Clusters',
+        matchPrefix: '/failure-clusters',
+      },
+      { path: '/analytics', label: 'Analytics', icon: 'analytics', title: 'Analytics' },
+    ],
   },
   {
-    path: '/failure-clusters',
-    label: 'Failure Clusters',
-    description:
-      'Groups of similar failures, surfaced as potential common failure patterns.',
-    phase: 'Phase 8 — Failure Signatures and Clustering',
-  },
-  {
-    path: '/suites',
-    label: 'Suites',
-    description: 'Suite-level health, trends, and recurring failure patterns.',
-    phase: 'Phase 12 — Dashboard and Analytics',
-  },
-  {
-    path: '/jira-drafts',
-    label: 'Jira Drafts',
-    description:
-      'AI-generated defect drafts awaiting human review, editing, and explicit approval.',
-    phase: 'Phase 10 — Jira Integration',
-  },
-  {
-    path: '/analytics',
-    label: 'Analytics',
-    description:
-      'Failure and flakiness trends, classification distribution, and AI/human agreement.',
-    phase: 'Phase 12 — Dashboard and Analytics',
-  },
-  {
-    path: '/integrations',
-    label: 'Integrations',
-    description: 'Configuration and verified connection state of external systems.',
-    phase: 'Phase 10 — Jira Integration',
-  },
-  {
-    path: '/settings',
-    label: 'Settings',
-    description:
-      'AI provider, analysis, flakiness, and application configuration.',
-    phase: 'Phase 15 — Demo and Deployment Readiness',
+    label: 'System',
+    items: [
+      {
+        path: '/integrations',
+        label: 'Integrations',
+        icon: 'integrations',
+        title: 'Integrations',
+      },
+      { path: '/settings', label: 'Settings', icon: 'settings', title: 'Settings' },
+    ],
   },
 ] as const;
 
 export const DEFAULT_ROUTE = '/dashboard';
+
+export const ALL_NAV_ITEMS: readonly NavItem[] = NAV_GROUPS.flatMap(
+  (group) => group.items,
+);
+
+/**
+ * The navigation item a path belongs to.
+ *
+ * Longest prefix wins, so /test-runs/ingest resolves to Upload Results rather
+ * than to Test Runs.
+ */
+export function activeNavItem(pathname: string): NavItem | undefined {
+  let best: NavItem | undefined;
+  for (const item of ALL_NAV_ITEMS) {
+    const exact = item.path === pathname;
+    const prefixed =
+      item.matchPrefix !== undefined &&
+      (pathname === item.matchPrefix || pathname.startsWith(`${item.matchPrefix}/`));
+    if (!exact && !prefixed) continue;
+    if (!best || item.path.length > best.path.length) best = item;
+  }
+  return best;
+}

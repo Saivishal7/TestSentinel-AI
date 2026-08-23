@@ -1,0 +1,356 @@
+/*
+ * Application shell: header, sidebar, content region, mobile drawer.
+ *
+ * Layout follows docs/11_FRONTEND_UI.md section 5. The shell is identical on
+ * every screen so the product reads as one application rather than a set of
+ * pages that happen to share a URL.
+ */
+
+.shell {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  grid-template-rows: var(--header-height) minmax(0, 1fr);
+  grid-template-areas:
+    'sidebar header'
+    'sidebar main';
+  height: 100%;
+}
+
+/* ------------------------------------------------------------------ */
+/* Sidebar                                                             */
+/* ------------------------------------------------------------------ */
+
+.sidebar {
+  grid-area: sidebar;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+
+.sidebar__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--header-height);
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+
+.sidebar__mark {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: var(--radius);
+  background: linear-gradient(150deg, var(--accent) 0%, #2f6fd0 100%);
+  color: #fff;
+}
+
+.sidebar__wordmark {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.sidebar__name {
+  font-size: var(--text-base);
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+}
+
+.sidebar__tagline {
+  font-size: var(--text-2xs);
+  color: var(--text-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  white-space: nowrap;
+}
+
+.sidebar__nav {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-2) var(--space-5);
+}
+
+.sidebar__group + .sidebar__group {
+  margin-top: var(--space-4);
+}
+
+.sidebar__group-label {
+  padding: 0 var(--space-3) var(--space-2);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.sidebar__list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.sidebar__link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 6px var(--space-3);
+  border-radius: var(--radius);
+  color: var(--text-secondary);
+  font-size: var(--text-base);
+  text-decoration: none;
+  transition:
+    background var(--duration-fast) var(--ease),
+    color var(--duration-fast) var(--ease);
+}
+
+.sidebar__link:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+  text-decoration: none;
+}
+
+/*
+ * The active route carries three independent signals — a rail, a fill and a
+ * brighter label — so "where am I" never depends on hue alone.
+ */
+.sidebar__link.is-active {
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 550;
+}
+
+.sidebar__link.is-active::before {
+  content: '';
+  position: absolute;
+  inset-block: 6px;
+  /* Flush to the nav's own gutter, so the rail meets the sidebar edge. */
+  left: -8px;
+  width: 3px;
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+  background: var(--accent);
+}
+
+.sidebar__link-icon {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.sidebar__link.is-active .sidebar__link-icon,
+.sidebar__link:hover .sidebar__link-icon {
+  color: var(--accent);
+}
+
+.sidebar__link-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar__count {
+  flex: none;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  color: var(--text-secondary);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  text-align: center;
+}
+
+.sidebar__count--attention {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.sidebar__footer {
+  flex: none;
+  padding: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+/* ------------------------------------------------------------------ */
+/* Header                                                              */
+/* ------------------------------------------------------------------ */
+
+.header {
+  grid-area: header;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  height: var(--header-height);
+  padding: 0 var(--space-5);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.header__context {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.header__crumbs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-2xs);
+  color: var(--text-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  min-width: 0;
+}
+
+.header__crumbs a {
+  color: var(--text-muted);
+}
+
+.header__crumbs a:hover {
+  color: var(--text);
+}
+
+.header__crumb-sep {
+  color: var(--border-strong);
+}
+
+.header__title {
+  font-size: var(--text-md);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.header__spacer {
+  flex: 1 1 auto;
+}
+
+.header__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+}
+
+.header__menu-button {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* Main content                                                        */
+/* ------------------------------------------------------------------ */
+
+.main {
+  grid-area: main;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.main__inner {
+  max-width: var(--content-max);
+  padding: var(--space-6) var(--space-6) var(--space-12);
+}
+
+/* ------------------------------------------------------------------ */
+/* Mobile navigation drawer                                            */
+/* ------------------------------------------------------------------ */
+
+.nav-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(4, 7, 11, 0.66);
+  animation: fade-in var(--duration) var(--ease);
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes slide-in-left {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Responsive                                                          */
+/* ------------------------------------------------------------------ */
+
+/* Laptop: the content gutter tightens before anything is taken away. */
+@media (max-width: 1200px) {
+  .main__inner {
+    padding: var(--space-5) var(--space-5) var(--space-10);
+  }
+}
+
+/*
+ * Tablet and below: the sidebar becomes a drawer rather than shrinking into
+ * an unreadable strip, and the header gains the control that opens it.
+ */
+@media (max-width: 960px) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'header'
+      'main';
+    grid-template-rows: var(--header-height) minmax(0, 1fr);
+  }
+
+  .sidebar {
+    position: fixed;
+    z-index: 50;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(300px, 84vw);
+    box-shadow: var(--shadow-lg);
+    animation: slide-in-left var(--duration) var(--ease);
+  }
+
+  /* Off-canvas unless explicitly opened. */
+  .sidebar:not(.sidebar--open) {
+    display: none;
+  }
+
+  .header__menu-button {
+    display: inline-flex;
+  }
+
+  .main__inner {
+    padding: var(--space-4) var(--space-4) var(--space-10);
+  }
+}
+
+@media (max-width: 640px) {
+  .header {
+    padding: 0 var(--space-3);
+    gap: var(--space-2);
+  }
+
+  .header__crumbs {
+    display: none;
+  }
+
+  .main__inner {
+    padding: var(--space-4) var(--space-3) var(--space-10);
+  }
+}

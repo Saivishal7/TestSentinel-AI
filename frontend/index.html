@@ -4,6 +4,27 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>TestSentinel AI</title>
+    <meta
+      name="description"
+      content="TestSentinel AI — evidence-backed triage for automated test failures."
+    />
+    <!--
+      Matches the surface colour in styles/tokens.css, so the browser paints
+      the chrome and the page-load flash in the application's own colour
+      rather than white.
+    -->
+    <meta name="theme-color" content="#0a0e13" />
+    <!--
+      The shield from the sidebar mark, inlined as a data URI: it needs no
+      binary asset in the repo and no extra request, and it stops the browser
+      falling back to a generic icon (which also produced a 404 on every page
+      load).
+    -->
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%234d9dff'/%3E%3Cpath d='M12 5.2l5 1.9v4.2c0 3.6-5 6.1-5 6.1s-5-2.5-5-6.1V7.1z' fill='none' stroke='%2306121f' stroke-width='1.7' stroke-linejoin='round'/%3E%3Cpath d='M9.9 11.8l1.5 1.5 2.9-2.9' fill='none' stroke='%2306121f' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+    />
   </head>
   <body>
     <div id="root"></div>
