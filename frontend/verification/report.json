@@ -1,0 +1,285 @@
+{
+  "captured": [
+    {
+      "name": "dashboard",
+      "path": "/dashboard",
+      "title": "Dashboard · TestSentinel AI",
+      "h1": [
+        "Dashboard"
+      ],
+      "horizontalOverflow": false,
+      "overflowBy": 0,
+      "mainText": "What ran, what failed, and what is waiting on a person. Every figure below is a live count from the backend.RefreshUpload ResultsRequires attentionAwaiting AI analysis10Failures with no analysis yetAnalyses failed0Eviden",
+      "lorem": false,
+      "namelessLinks": 0,
+      "namelessButtons": 0
+    },
+    {
+      "name": "test-runs",
+      "path": "/test-runs",
+      "title": "Test Runs · TestSentinel AI",
+      "h1": [
+        "Test Runs"
+      ],
+      "horizontalOverflow": false,
+      "overflowBy": 0,
+      "mainText": "Every test-result report that has been ingested. Open a run to see its executions and drill into individual failures.Upload ResultsSearch test runsRun statusAny run statusIngestedParsingParsedAnalysis PendingAnalyzingCom",
+      "lorem": false,
+      "namelessLinks": 0,
+      "namelessButtons": 0
+    },
+    {
+      "name": "test-run-detail",
+      "path": "/test-runs/56f16a8f-cdd9-447d-9960-68cf6089881f",
+      "title": "Phase6 live verification run 5 · TestSentinel AI",
+      "h1": [
+        "Phase6 live verification run 5"
+      ],
+      "horizontalOverflow": false,
+      "overflowBy": 0,
+      "mainText": "ParsedAnalysis: Not AnalyzedSuite “LiveFlakySuite” · JUNIT · JUNIT_XMLRefreshTriage 1 failureTotal Tests1Passed0Failed1Skipped0Duration—Result distributionPassed0Failed1Skipped0IngestionIngestion statusCompletedSource fi",
+      "lorem": false,
+      "namelessLinks": 0,
+      "namelessButtons": 0
+    },
+    {
+      "name": "upload",
+      "path": "/test-runs/ingest",
+      "title": "Upload Test Results · TestSentinel AI",
+      "h1": [
+        "Upload Test Results"
+      ],
+      "horizontalOverflow": false,
+      "overflowBy": 0,
+      "mainText": "Upload a test-result report. TestSentinel AI parses it, records every execution, and prepares the failures for triage. The file is parsed as data and never executed.Upload test resultsDrop a test report hereor click to c",
+      "lorem": false,
+      "namelessLinks": 0,
+      "namelessButtons": 0
+    },
+    {
+      "name": "failures",
+      "path": "/failures",
+      "title": "Failures · TestSentinel AI",
+      "h1": [
+        "Failures"
+      ],
+      "horizontalOverflow": false,
+      "overflowBy": 0,
+      "mainText": "Every recorded test failure. Open one to see the evidence, the AI assessment, its history, and the actions available to you.Search failuresAI analysis statusAny analysis statusNot AnalyzedPendingIn ProgressCompletedParti",
+      "lorem": false,
+      "namelessLinks": 0,
+      "namelessButtons": 0
+    },
+    {
+      "name": "failure-detail",
+      "path": "/failures/d61807e0-6b89-4538-a10a-e805eacbc462",
+      "title": "alternating_probe · TestSentinel AI",
+      "h1": [
+        "alternating_probe"
+      ],
+      "horizontalOverflow": false,
+      "overflowBy": 0,
+      "mainText": "IngestedNot classifiedNot reviewedRun Phase6 live verification run 5 · Test alternating_probe · Failed 2d agoRefreshWhat failedExceptionNot capturedSeverityNot assignedAnalysis statusNot AnalyzedFailure idd61807e0-6b89-4",
+      "lorem": false,
+      "namelessLinks": 0,
+      "namelessButtons": 0
+    },
+    {
+      "name": "test-cases",
+      "path": "/test-cases",
+      "title": "Test Cases · TestSentinel AI",
+      "h1": [
+        "Test Cases"
+      ],
+      "horizontalOverflow": false,
+      "overflowBy": 0,
+      "mainText": "Every automated test TestSentinel AI has seen. Open one for its execution history, flakiness and failure record.Search test casesClearTest casesTestFrameworkTypeStable IdentifierFirst Seenalternating_probeLiveFlakySuiteJ",
+      "lorem": false,
+      "namelessLinks": 0,
+      "namelessButtons": 0
+    },
+    {
+      "name": "test-case-detail",
+      "path": "/test-cases/414c7823-a726-47c0-8ae0-f23f379d7352",
+      "title": "alternating_probe · TestSentinel AI",
+      "h1": [
+        "alternating_probe"
+      ],
+      "horizontalOverflow": false,
+      "overflowBy": 0,
+      "mainText": "JUNITLiveFlakySuiteCritical · 100.00JUNIT::LiveFlaky::alternating_probeRefreshAll failuresExecutions66 counted as validPass Rate50.0%3 passedFailure Rate50.0%3 failedSkipped0Other Outcomes0Blocked, errored or unknownExec",
+      "lorem": false,
+      "namelessLinks": 0,
+      "namelessButtons": 0
+    },
+    {
+      "name": "flaky-tests",
+      "path": "/flaky-tests",
+      "title": "Flaky Tests · TestSentinel AI",
+      "h1": [
+        "Flaky Tests"
+      ],
+      "horizontalOverflow": false,
+      "overflowBy": 0,
+      "mainText": "Tests whose historical results have been measured for instability. All values are produced by the flakiness engine and are shown exactly as stored.Flakiness measures instability — how often this test alternates between P",
+      "lorem": false,
+      "namelessLinks": 0,
+      "namelessButtons": 0
+    },
+    {
+      "name": "quarantine",
+      "path": "/quarantine",
+      "title": "Quarantine Review · TestSentinel AI",
+      "h1": [
+        "Quarantine Review"
+      ],
+      "horizontalOverflow": false,
+      "overflowBy": 0,
+      "mainText": "Tests the flakiness engine has flagged for quarantine or review. A person decides on each one.These are recommendations, not actions taken. Accepting one records the team's decision inside TestSentinel AI. It does not di",
+      "lorem": false,
+      "namelessLinks": 0,
+      "namelessButtons": 0
+    },
+    {
+      "name": "signatures",
+      "path": "/failure-signatures",
+      "title": "Failure Signatures · TestSentinel AI",
+      "h1": [
+        "Failure Signatures"
+      ],
+      "horizontalOverflow": false,
+      "overflowBy": 0,
+      "mainText": "Failures grouped by the normalized shape of their error. Each signature is a candidate common failure pattern.A signature groups failures whose errors look alike after normalisation. That is a potential common failure pa",
+      "lorem": false,
+      "namelessLinks": 0,
+      "namelessButtons": 0
+    },
+    {
+      "name": "signature-detail",
+      "path": "/failure-signatures/4001f872-32a4-4962-a565-743ceb87e177",
+      "title": "Failure signature · TestSentinel AI",
+      "h1": [
+        "Failure signature"
+      ],
+      "horizontalOverflow": false,
+      "overflowBy": 0,
+      "mainText": "3 occurrencesFailures whose errors normalise to the same shape.RefreshView clusterFailures grouped here share a normalized failure pattern. This indicates a potential common failure mode, not a confirmed common root caus",
+      "lorem": false,
+      "namelessLinks": 0,
+      "namelessButtons": 0
+    },
+    {
+      "name": "clusters",
+      "path": "/failure-clusters",
+      "title": "Failure Clusters · TestSentinel AI",
+      "h1": [
+        "Failure Clusters"
+      ],
+      "horizontalOverflow": false,
+      "overflowBy": 0,
+      "mainText": "Groups of failures that share observable characteristics across tests, suites and environments.A cluster is a potential common failure pattern. Membership means the failures look alike — it does not establish that they s",
+      "lorem": false,
+      "namelessLinks": 0,
+      "namelessButtons": 0
+    },
+    {
+      "name": "cluster-detail",
+      "path": "/failure-clusters/6f6b2fa9-cdce-4997-924d-dd05d9e8a486",
+      "title": "timeout | intermittent timeout · TestSentinel AI",
+      "h1": [
+        "timeout | intermittent timeout"
+      ],
+      "horizontalOverflow": false,
+      "overflowBy": 0,
+      "mainText": "Active3 occurrencesFailures whose normalized error pattern is identical. A shared pattern indicates a potential common failure mode; it is not a confirmed common root cause.RefreshRepresentative signatureFailures grouped",
+      "lorem": false,
+      "namelessLinks": 0,
+      "namelessButtons": 0
+    },
+    {
+      "name": "jira-drafts",
+      "path": "/jira-drafts",
+      "title": "Jira Drafts · TestSentinel AI",
+      "h1": [
+        "Jira Drafts"
+      ],
+      "horizontalOverflow": false,
+      "overflowBy": 0,
+      "mainText": "Defect drafts generated from analysed failures. Each one is reviewed, edited and explicitly approved by a person before anything reaches Jira.Integration settingsJira is not configured. A draft can still be prepared, rev",
+      "lorem": false,
+      "namelessLinks": 0,
+      "namelessButtons": 0
+    },
+    {
+      "name": "suites",
+      "path": "/suites",
+      "title": "Suites · TestSentinel AI",
+      "h1": [
+        "Suites"
+      ],
+      "horizontalOverflow": false,
+      "overflowBy": 0,
+      "mainText": "Suite-level health, trends and recurring failure patterns.Suite views are not available yetThe API has no suite endpoint, so a suite list here could only be assembled from whichever runs happened to load — incomplete, wi",
+      "lorem": false,
+      "namelessLinks": 0,
+      "namelessButtons": 0
+    },
+    {
+      "name": "analytics",
+      "path": "/analytics",
+      "title": "Analytics · TestSentinel AI",
+      "h1": [
+        "Analytics"
+      ],
+      "horizontalOverflow": false,
+      "overflowBy": 0,
+      "mainText": "Aggregate views across runs, failures and tests.Analytics are not available yetThese views need aggregate endpoints that the API does not expose yet. Nothing is shown here rather than an estimate assembled in the browser",
+      "lorem": false,
+      "namelessLinks": 0,
+      "namelessButtons": 0
+    },
+    {
+      "name": "integrations",
+      "path": "/integrations",
+      "title": "Integrations · TestSentinel AI",
+      "h1": [
+        "Integrations"
+      ],
+      "horizontalOverflow": false,
+      "overflowBy": 0,
+      "mainText": "External systems TestSentinel AI can reach, and whether that has actually been verified.RefreshCredentials are held by the backend and are never sent to the browser. Only non-secret settings are shown here.JiraNot Config",
+      "lorem": false,
+      "namelessLinks": 0,
+      "namelessButtons": 0
+    },
+    {
+      "name": "settings",
+      "path": "/settings",
+      "title": "Settings · TestSentinel AI",
+      "h1": [
+        "Settings"
+      ],
+      "horizontalOverflow": false,
+      "overflowBy": 0,
+      "mainText": "How this TestSentinel AI instance is configured. Values are set in the backend environment and are shown here read-only.RefreshCredentials — the AI provider key, the Jira API token, the database password — are held by th",
+      "lorem": false,
+      "namelessLinks": 0,
+      "namelessButtons": 0
+    },
+    {
+      "name": "not-found",
+      "path": "/no-such-page",
+      "title": "Page not found · TestSentinel AI",
+      "h1": [
+        "Page not found"
+      ],
+      "horizontalOverflow": false,
+      "overflowBy": 0,
+      "mainText": "That address does not match any screen in TestSentinel AI.Page not foundNothing is registered at /no-such-page. It may be a mistyped link, or an id that no longer exists.Go to DashboardBrowse failuresBrowse test runs",
+      "lorem": false,
+      "namelessLinks": 0,
+      "namelessButtons": 0
+    }
+  ],
+  "problems": []
+}
