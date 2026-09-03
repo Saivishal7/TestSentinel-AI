@@ -64,6 +64,7 @@ from app.db.models import (
     RecommendationType,
 )
 from app.repositories import analysis as analysis_repo
+from app.services.derived_state import sync_failure_derived_state
 
 logger = get_logger(__name__)
 
@@ -319,6 +320,12 @@ class AIAnalysisService:
             ),
         )
 
+        # The denormalised columns on the failure are a cache of what this
+        # analysis says. Refreshing them here is what makes the documented
+        # classification and analysis_status filters answer correctly
+        # (docs/06 section 9.2; docs/10 section 16.1).
+        sync_failure_derived_state(self._session, failure)
+
         recommendation = analysis_repo.insert_recommendation(
             self._session,
             Recommendation(
@@ -402,6 +409,11 @@ class AIAnalysisService:
                 is_demo_data=failure.is_demo_data,
             ),
         )
+
+        # A failed attempt is still a state change: the failure moves from
+        # never-analysed to analysis-failed, which is what the user retries
+        # from and what the dashboard counts.
+        sync_failure_derived_state(self._session, failure)
 
         logger.warning(
             "AI analysis did not complete",
