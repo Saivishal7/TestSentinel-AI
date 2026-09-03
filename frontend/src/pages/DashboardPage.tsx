@@ -1,29 +1,32 @@
 /**
  * Dashboard — the QA command centre.
  *
- * Answers the three questions docs/11_FRONTEND_UI.md section 7.1 asks of it:
+ * Answers the three questions docs/11_FRONTEND_UI.md section 7.1 asks:
  * what happened, why it matters, and what needs attention.
+ *
+ * WHAT CHANGED IN PHASE 12
+ * ------------------------
+ * Phase 11 assembled this screen from eight separate `page_size=1` probes,
+ * because no aggregate endpoint existed. It now uses the one documented
+ * dashboard endpoint (docs/10 section 44), which replaces those eight round
+ * trips with a single query and — crucially — supplies the two figures the
+ * probes could not produce at all: the classification distribution and the
+ * execution totals across the whole population rather than a sampled page.
+ *
+ * The recent-runs and latest-failures tables remain separate reads, because
+ * they are lists rather than aggregates and they fail independently.
  *
  * WHERE THE NUMBERS COME FROM
  * ---------------------------
- * Every figure is a `pagination.total` returned by a real filtered query, so
- * "12 failures await analysis" means the backend counted twelve rows matching
- * `analysis_status=NOT_ANALYZED`. Each attention card links to exactly the
- * filtered list it counted, so the number can always be checked.
- *
- * WHAT IS DELIBERATELY ABSENT
- * ---------------------------
- * docs/11 sections 8-10 also ask for classification distribution and failure
- * trend over time. Neither can be answered by the current API: there is no
- * aggregate endpoint (docs/10 section 44 is Phase 12), and the denormalised
- * `failure_type` column those queries would use is not written by any phase
- * yet. Rather than invent a chart, the layout holds the space and says what
- * is missing — fabricating it is precisely what docs/16 section 9 forbids.
+ * Every figure is an aggregate the backend computed over stored rows. A rate
+ * with no valid execution behind it arrives as null and is shown as "not
+ * measurable" — never as 0%.
  */
 
 import { useMemo } from 'react';
+import { Link } from 'react-router-dom';
 
-import { DistributionBar } from '../components/domain/timeline';
+import { ClassificationChart, TrendChart } from '../components/domain/charts';
 import { DataTable } from '../components/ui/DataTable';
 import type { Column } from '../components/ui/DataTable';
 import { PageIntro } from '../components/ui/PageIntro';
@@ -36,108 +39,55 @@ import {
   Note,
   StatCard,
 } from '../components/ui/primitives';
+import { EmptyState, InlineError, TableSkeleton } from '../components/ui/states';
 import {
-  EmptyState,
-  InlineError,
-  NotAvailableYet,
-  TableSkeleton,
-} from '../components/ui/states';
-import {
+  getDashboard,
+  getTrends,
   listFailures,
-  listFlakyTests,
-  listJiraDrafts,
-  listQuarantineRecommendations,
   listTestRuns,
 } from '../services/api';
 import {
   analysisStatusTone,
+  classificationLabel,
   formatDateTime,
+  formatPercent,
   formatRelative,
   humanize,
 } from '../services/display';
 import { useQuery } from '../hooks/useQuery';
 import type { FailureListItem, TestRunListItem } from '../services/types';
 
-/** How many recent runs the "recent activity" summary covers. */
-const RECENT_RUNS = 10;
+/** How many recent rows the two tables show. */
+const RECENT_ROWS = 8;
 
 export function DashboardPage() {
-  /*
-   * A count-only probe: page_size 1 so the backend returns one row and the
-   * true total, rather than transferring a page of data the dashboard will
-   * not render.
-   */
+  // One aggregate read for every figure...
+  const overview = useQuery((signal) => getDashboard({}, { signal }), []);
+  // ...and independent reads for the two lists and the trend, so a slow or
+  // failing section never blanks the rest of the page.
+  const trend = useQuery(
+    (signal) => getTrends({ granularity: 'day' }, { signal }),
+    [],
+  );
   const runsQuery = useQuery(
-    (signal) => listTestRuns({ page_size: RECENT_RUNS }, { signal }),
+    (signal) => listTestRuns({ page_size: RECENT_ROWS }, { signal }),
     [],
   );
   const failuresQuery = useQuery(
-    (signal) => listFailures({ page_size: 8 }, { signal }),
-    [],
-  );
-  const unanalysedQuery = useQuery(
-    (signal) =>
-      listFailures({ analysis_status: 'NOT_ANALYZED', page_size: 1 }, { signal }),
-    [],
-  );
-  const failedAnalysisQuery = useQuery(
-    (signal) => listFailures({ analysis_status: 'FAILED', page_size: 1 }, { signal }),
-    [],
-  );
-  const quarantineQuery = useQuery(
-    (signal) =>
-      listQuarantineRecommendations({ status: 'RECOMMENDED', page_size: 1 }, { signal }),
-    [],
-  );
-  const draftsQuery = useQuery(
-    (signal) => listJiraDrafts({ status: 'DRAFT', page_size: 1 }, { signal }),
-    [],
-  );
-  const criticalFlakyQuery = useQuery(
-    (signal) => listFlakyTests({ level: 'CRITICAL', page_size: 1 }, { signal }),
-    [],
-  );
-  const highFlakyQuery = useQuery(
-    (signal) => listFlakyTests({ level: 'HIGH', page_size: 1 }, { signal }),
+    (signal) => listFailures({ page_size: RECENT_ROWS }, { signal }),
     [],
   );
 
-  const runs = runsQuery.data?.data ?? [];
-  const totalRuns = runsQuery.data?.pagination.total ?? null;
-  const totalFailures = failuresQuery.data?.pagination.total ?? null;
+  const data = overview.data?.data ?? null;
+  const trendData = trend.data?.data ?? null;
 
-  /*
-   * Totals across the runs actually shown, not across the whole dataset. The
-   * card says so explicitly — a scoped sum is honest; presenting it as an
-   * organisation-wide total would not be.
-   */
-  const recentTotals = useMemo(() => {
-    if (runs.length === 0) return null;
-    return runs.reduce(
-      (accumulator, run) => ({
-        total: accumulator.total + run.total_tests,
-        passed: accumulator.passed + run.passed_tests,
-        failed: accumulator.failed + run.failed_tests,
-        skipped: accumulator.skipped + run.skipped_tests,
-      }),
-      { total: 0, passed: 0, failed: 0, skipped: 0 },
-    );
-  }, [runs]);
-
-  const flakyAttention =
-    criticalFlakyQuery.data && highFlakyQuery.data
-      ? criticalFlakyQuery.data.pagination.total + highFlakyQuery.data.pagination.total
-      : null;
-
-  /*
-   * Colour an attention counter only when it has something in it.
-   *
-   * A zero on this row is good news — nothing is waiting on anyone — and
-   * painting it red or amber makes a healthy dashboard look alarming and
-   * trains the reader to ignore the colour that matters.
+  /**
+   * Colour an attention counter only when it has something in it. A zero here
+   * is good news, and painting it red trains the reader to ignore the colour
+   * that matters.
    */
   const attention = <T extends 'warn' | 'error' | 'accent'>(
-    count: number | null,
+    count: number | null | undefined,
     tone: T,
   ): T | undefined => (count && count > 0 ? tone : undefined);
 
@@ -251,28 +201,21 @@ export function DashboardPage() {
     [],
   );
 
-  const anyError =
-    runsQuery.error ?? failuresQuery.error ?? unanalysedQuery.error ?? null;
-
   return (
     <div className="stack">
       <PageIntro
-        description="What ran, what failed, and what is waiting on a person. Every figure below is a live count from the backend."
+        description="What ran, what failed, and what is waiting on a person. Every figure below is a live aggregate from the backend."
         actions={
           <>
             <Button
               icon="refresh"
               onClick={() => {
+                overview.refetch();
+                trend.refetch();
                 runsQuery.refetch();
                 failuresQuery.refetch();
-                unanalysedQuery.refetch();
-                failedAnalysisQuery.refetch();
-                quarantineQuery.refetch();
-                draftsQuery.refetch();
-                criticalFlakyQuery.refetch();
-                highFlakyQuery.refetch();
               }}
-              loading={runsQuery.isFetching}
+              loading={overview.isFetching}
             >
               Refresh
             </Button>
@@ -283,100 +226,151 @@ export function DashboardPage() {
         }
       />
 
-      {anyError && totalRuns === null ? (
-        <InlineError error={anyError} onRetry={runsQuery.refetch} />
-      ) : null}
+      {/*
+        ---- What needs a person. The most important block. -------
 
-      {/* What needs a person. The most important block on the screen. */}
+        These cards link to the failure list rather than to a filtered view.
+        The documented analysis_status filter cannot express "analysed":
+        failures.analysis_status is never advanced past its NOT_ANALYZED
+        default by any phase, so filtering on it returns either everything or
+        nothing. Linking to a filter that answers wrongly would be worse than
+        linking to the whole list; the gap is recorded in the Phase 12 report.
+      */}
       <section className="stack stack--tight">
         <h2 className="section-header__title">Requires attention</h2>
-        <div className="grid grid--stats">
-          <StatCard
-            label="Awaiting AI analysis"
-            value={unanalysedQuery.data?.pagination.total ?? null}
-            tone={attention(unanalysedQuery.data?.pagination.total ?? null, 'warn')}
-            to="/failures?analysis_status=NOT_ANALYZED"
-            meta="Failures with no analysis yet"
-          />
-          <StatCard
-            label="Analyses failed"
-            value={failedAnalysisQuery.data?.pagination.total ?? null}
-            tone={attention(failedAnalysisQuery.data?.pagination.total ?? null, 'error')}
-            to="/failures?analysis_status=FAILED"
-            meta="Evidence preserved — can be retried"
-          />
-          <StatCard
-            label="Quarantine recommendations"
-            value={quarantineQuery.data?.pagination.total ?? null}
-            tone={attention(quarantineQuery.data?.pagination.total ?? null, 'warn')}
-            to="/quarantine"
-            meta="Open, awaiting a human decision"
-          />
-          <StatCard
-            label="Jira drafts to review"
-            value={draftsQuery.data?.pagination.total ?? null}
-            tone={attention(draftsQuery.data?.pagination.total ?? null, 'accent')}
-            to="/jira-drafts?status=DRAFT"
-            meta="Not approved, not submitted"
-          />
-          <StatCard
-            label="High / critical flakiness"
-            value={flakyAttention}
-            tone={attention(flakyAttention, 'error')}
-            to="/flaky-tests?level=CRITICAL"
-            meta="Tests measured as unstable"
-          />
-        </div>
-      </section>
-
-      {/* Scale, and the recent-activity summary. */}
-      <div className="grid grid--halves">
-        <Card title="Recorded to date" icon="dashboard">
+        {overview.isLoading ? (
+          <Card>
+            <TableSkeleton rows={2} columns={5} label="Loading attention metrics" />
+          </Card>
+        ) : !data ? (
+          <InlineError error={overview.error} onRetry={overview.refetch} />
+        ) : (
           <div className="grid grid--stats">
             <StatCard
-              label="Test runs"
-              value={totalRuns === null ? null : totalRuns.toLocaleString()}
-              to="/test-runs"
+              label="Awaiting AI analysis"
+              value={data.backlog.failures_awaiting_analysis}
+              tone={attention(data.backlog.failures_awaiting_analysis, 'warn')}
+              to="/failures"
+              meta="Failures with no analysis yet"
             />
             <StatCard
-              label="Failures"
-              value={totalFailures === null ? null : totalFailures.toLocaleString()}
+              label="Analyses failed"
+              value={data.backlog.analyses_failed}
+              tone={attention(data.backlog.analyses_failed, 'error')}
               to="/failures"
+              meta="Evidence preserved — can be retried"
+            />
+            <StatCard
+              label="Quarantine recommendations"
+              value={data.backlog.quarantine_open}
+              tone={attention(data.backlog.quarantine_open, 'warn')}
+              to="/quarantine"
+              meta="Open, awaiting a human decision"
+            />
+            <StatCard
+              label="Jira drafts to review"
+              value={data.backlog.jira_drafts_open}
+              tone={attention(data.backlog.jira_drafts_open, 'accent')}
+              to="/jira-drafts"
+              meta="Not approved, not submitted"
+            />
+            <StatCard
+              label="High / critical flakiness"
+              value={data.flakiness.attention_tests}
+              tone={attention(data.flakiness.attention_tests, 'error')}
+              to="/flaky-tests?level=CRITICAL"
+              meta="Tests measured as unstable"
             />
           </div>
+        )}
+      </section>
+
+      {/* ---- Scale and quality ----------------------------------- */}
+      {overview.isLoading ? null : data ? (
+        <div className="grid grid--stats">
+          <StatCard
+            label="Test runs"
+            value={data.total_runs.toLocaleString()}
+            to="/test-runs"
+          />
+          <StatCard
+            label="Executions"
+            value={data.executions.total_executions.toLocaleString()}
+            meta={`${data.executions.valid_executions} valid`}
+          />
+          <StatCard
+            label="Pass rate"
+            value={
+              data.executions.pass_rate === null
+                ? null
+                : formatPercent(data.executions.pass_rate)
+            }
+            unavailableLabel="Not measurable"
+            tone={data.executions.pass_rate === null ? undefined : 'ok'}
+          />
+          <StatCard
+            label="Failures"
+            value={data.total_failures.toLocaleString()}
+            to="/failures"
+          />
+          <StatCard
+            label="Awaiting review"
+            value={data.backlog.failures_awaiting_review}
+            tone={attention(data.backlog.failures_awaiting_review, 'warn')}
+            meta="Analysed, no human decision"
+          />
+        </div>
+      ) : null}
+
+      {/* ---- Trend and distribution ------------------------------ */}
+      <div className="grid grid--halves">
+        <Card
+          title="Recent activity"
+          icon="analytics"
+          subtitle="Executions and failures per day"
+          actions={
+            <LinkButton to="/analytics" size="sm" variant="ghost" iconAfter="arrow-right">
+              Analytics
+            </LinkButton>
+          }
+        >
+          {trend.isLoading ? (
+            <TableSkeleton rows={3} columns={4} label="Loading trend" />
+          ) : !trendData ? (
+            <InlineError error={trend.error} onRetry={trend.refetch} />
+          ) : (
+            <TrendChart points={trendData.points} granularity="day" />
+          )}
         </Card>
 
         <Card
-          title={`Across the ${Math.min(runs.length, RECENT_RUNS)} most recent runs`}
-          icon="runs"
-          subtitle="A scoped total over the runs listed below — not an organisation-wide figure."
+          title="Failure distribution"
+          icon="failures"
+          subtitle="Where each failure currently stands"
         >
-          {runsQuery.isLoading ? (
-            <TableSkeleton rows={2} columns={3} label="Loading recent activity" />
-          ) : recentTotals ? (
-            <DistributionBar
-              segments={[
-                { key: 'passed', label: 'Passed', value: recentTotals.passed, tone: 'ok' },
-                {
-                  key: 'failed',
-                  label: 'Failed',
-                  value: recentTotals.failed,
-                  tone: 'error',
-                },
-                {
-                  key: 'skipped',
-                  label: 'Skipped',
-                  value: recentTotals.skipped,
-                  tone: 'neutral',
-                },
-              ]}
-            />
+          {overview.isLoading ? (
+            <TableSkeleton rows={4} columns={2} label="Loading distribution" />
+          ) : !data ? (
+            <InlineError error={overview.error} onRetry={overview.refetch} />
           ) : (
-            <p className="muted text-sm">No runs have been ingested yet.</p>
+            <div className="stack stack--tight">
+              <ClassificationChart
+                counts={data.classifications.counts}
+                unclassified={data.classifications.unclassified}
+                total={data.classifications.total_failures}
+                renderLink={(count) => (
+                  <Link to="/failures">
+                    {classificationLabel(count.classification)}
+                  </Link>
+                )}
+              />
+              <p className="text-sm faint">{data.classifications.source_note}</p>
+            </div>
           )}
         </Card>
       </div>
 
+      {/* ---- Recent records -------------------------------------- */}
       <div className="grid grid--halves">
         <Card
           title="Recent test runs"
@@ -391,7 +385,7 @@ export function DashboardPage() {
           <DataTable
             caption="Recent test runs"
             columns={runColumns}
-            rows={runs}
+            rows={runsQuery.data?.data ?? []}
             rowKey={(run) => run.id}
             rowHref={(run) => `/test-runs/${run.id}`}
             rowLabel={(run) => `Open run ${run.name ?? run.id}`}
@@ -451,22 +445,14 @@ export function DashboardPage() {
         </Card>
       </div>
 
-      {/*
-        The honest gap. The layout is ready for these views; the data is not
-        available, and saying so is better than drawing something plausible.
-      */}
-      <Card title="Trends and distribution" icon="analytics">
-        <NotAvailableYet
-          title="Failure distribution and trend are not available yet"
-          message="Classification distribution and failure trend over time need an aggregate endpoint that the API does not expose yet, so nothing is shown here rather than an estimate. Per-failure classifications are available now on each failure's detail page."
-          requires="Analytics endpoints (docs/10 section 44) — Phase 12"
-        />
+      {data ? (
         <Note icon="info">
-          Counts above come from live filtered queries and are exact. Opening a
-          card runs the same query, so any number here can be checked against the
-          list it links to.
+          Every figure above is an aggregate the backend computed over stored
+          records. Opening a card runs the query behind it, so any number here
+          can be checked against the list it links to. Generated{' '}
+          {formatDateTime(data.generated_at)}.
         </Note>
-      </Card>
+      ) : null}
     </div>
   );
 }

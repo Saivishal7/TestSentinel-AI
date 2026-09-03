@@ -20,7 +20,6 @@ import { FlakyTestsPage } from '../pages/FlakyTestsPage';
 import { IngestPage } from '../pages/IngestPage';
 import { IntegrationsPage } from '../pages/IntegrationsPage';
 import { SignaturesPage } from '../pages/SignaturesPage';
-import { SuitesPage } from '../pages/SuitesPage';
 import { ApiError } from '../services/apiClient';
 import * as api from '../services/api';
 import {
@@ -508,19 +507,8 @@ describe('integrations', () => {
   });
 });
 
-/* ================================================================== */
-/* Honest placeholders                                                 */
-/* ================================================================== */
-
-describe('capabilities without a backend endpoint', () => {
-  it('says suite views are unavailable rather than assembling a partial list', () => {
-    renderWithProviders(<SuitesPage />);
-
-    expect(
-      screen.getByText(/suite views are not available yet/i),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/counts that could not be trusted/i)).toBeInTheDocument();
-    // And still routes the user somewhere useful.
-    expect(screen.getByRole('link', { name: /test runs/i })).toBeInTheDocument();
-  });
-});
+/*
+ * The suites screen was an honest placeholder in Phase 11 because no suite
+ * endpoint existed. Phase 12 added GET /suites and /suites/{id}/health, so
+ * the real list and health view are covered in analytics.test.tsx.
+ */

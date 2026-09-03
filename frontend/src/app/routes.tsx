@@ -31,6 +31,7 @@ import { QuarantinePage } from '../pages/QuarantinePage';
 import { SettingsPage } from '../pages/SettingsPage';
 import { SignatureDetailPage } from '../pages/SignatureDetailPage';
 import { SignaturesPage } from '../pages/SignaturesPage';
+import { SuiteHealthPage } from '../pages/SuiteHealthPage';
 import { SuitesPage } from '../pages/SuitesPage';
 import { TestCaseDetailPage } from '../pages/TestCaseDetailPage';
 import { TestCasesPage } from '../pages/TestCasesPage';
@@ -70,6 +71,7 @@ export function AppRoutes() {
         <Route path="/jira-drafts/:draftId" element={<JiraDraftDetailPage />} />
 
         <Route path="/suites" element={<SuitesPage />} />
+        <Route path="/suites/:suiteId" element={<SuiteHealthPage />} />
         <Route path="/analytics" element={<AnalyticsPage />} />
         <Route path="/integrations" element={<IntegrationsPage />} />
         <Route path="/settings" element={<SettingsPage />} />

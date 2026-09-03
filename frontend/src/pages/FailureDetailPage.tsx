@@ -29,7 +29,6 @@ import {
   EvidenceMatrix,
   CodeBlock,
   StackTraceViewer,
-  ScreenshotReference,
 } from '../components/domain/evidence';
 import {
   ClassificationBadge,
@@ -40,6 +39,7 @@ import {
 } from '../components/domain/indicators';
 import { ExecutionStrip } from '../components/domain/timeline';
 import { AiAssessmentCard } from '../features/failure/AiAssessment';
+import { EvidenceExplorer } from '../features/failure/EvidenceExplorer';
 import { JiraFailurePanel } from '../features/jira/JiraFailurePanel';
 import { QuarantinePanel } from '../features/quarantine/QuarantinePanel';
 import { ReviewPanel } from '../features/review/ReviewPanel';
@@ -68,6 +68,7 @@ import {
   getFailure,
   getFailureHistory,
   getFailureReview,
+  getFailureEvidence,
   listJiraDrafts,
   reanalyzeFailure,
 } from '../services/api';
@@ -100,6 +101,11 @@ export function FailureDetailPage() {
     (signal) => listJiraDrafts({ failure_id: failureId }, { signal }),
     [failureId],
   );
+  // Phase 12: the stored evidence itself, not just its inventory.
+  const evidenceQuery = useQuery(
+    (signal) => getFailureEvidence(failureId, { signal }),
+    [failureId],
+  );
 
   const failure = failureQuery.data?.data ?? null;
   const review = reviewQuery.data?.data ?? null;
@@ -118,7 +124,8 @@ export function FailureDetailPage() {
     reviewQuery.refetch();
     historyQuery.refetch();
     draftsQuery.refetch();
-  }, [failureQuery, reviewQuery, historyQuery, draftsQuery]);
+    evidenceQuery.refetch();
+  }, [failureQuery, reviewQuery, historyQuery, draftsQuery, evidenceQuery]);
 
   const runAnalysis = useCallback(async () => {
     try {
@@ -136,10 +143,10 @@ export function FailureDetailPage() {
     }
   }, [analyze, failureId, refreshAll, toast]);
 
+  // The availability matrix still comes from the review state: it lists
+  // absent evidence kinds too, which the evidence endpoint cannot (it can
+  // only return records that exist).
   const evidenceItems = useMemo(() => review?.evidence ?? [], [review]);
-  const screenshot = evidenceItems.find(
-    (item) => item.evidence_type === 'SCREENSHOT',
-  );
 
   if (failureQuery.isLoading) return <DetailSkeleton label="Loading failure" />;
 
@@ -316,14 +323,20 @@ export function FailureDetailPage() {
                 exceptionType={failure.exception_type}
               />
 
-              {screenshot ? (
-                <ScreenshotReference
-                  reference={null}
-                  available={screenshot.is_available}
+              <hr className="divider" />
+
+              <div>
+                <SectionHeader
+                  title="Recorded evidence"
+                  note="The stored content itself, exactly as captured."
                 />
-              ) : (
-                <ScreenshotReference reference={null} available={false} />
-              )}
+                <EvidenceExplorer
+                  groups={evidenceQuery.data?.data.groups ?? []}
+                  isLoading={evidenceQuery.isLoading}
+                  error={evidenceQuery.error}
+                  onRetry={evidenceQuery.refetch}
+                />
+              </div>
             </div>
           </Card>
 

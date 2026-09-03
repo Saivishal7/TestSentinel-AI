@@ -9,7 +9,7 @@
       ],
       "horizontalOverflow": false,
       "overflowBy": 0,
-      "mainText": "What ran, what failed, and what is waiting on a person. Every figure below is a live count from the backend.RefreshUpload ResultsRequires attentionAwaiting AI analysis10Failures with no analysis yetAnalyses failed0Eviden",
+      "mainText": "What ran, what failed, and what is waiting on a person. Every figure below is a live aggregate from the backend.RefreshUpload ResultsRequires attentionAwaiting AI analysis11Failures with no analysis yetAnalyses failed0Ev",
       "lorem": false,
       "namelessLinks": 0,
       "namelessButtons": 0
@@ -30,14 +30,14 @@
     },
     {
       "name": "test-run-detail",
-      "path": "/test-runs/56f16a8f-cdd9-447d-9960-68cf6089881f",
-      "title": "Phase6 live verification run 5 · TestSentinel AI",
+      "path": "/test-runs/e9c8ef01-07b6-4ce4-abb4-dcaf98ed1a00",
+      "title": "run-01-genuine-defect.xml · TestSentinel AI",
       "h1": [
-        "Phase6 live verification run 5"
+        "run-01-genuine-defect.xml"
       ],
       "horizontalOverflow": false,
       "overflowBy": 0,
-      "mainText": "ParsedAnalysis: Not AnalyzedSuite “LiveFlakySuite” · JUNIT · JUNIT_XMLRefreshTriage 1 failureTotal Tests1Passed0Failed1Skipped0Duration—Result distributionPassed0Failed1Skipped0IngestionIngestion statusCompletedSource fi",
+      "mainText": "ParsedAnalysis: Not AnalyzedSuite “run-01-genuine-defect” · JUNIT · JUNIT_XMLRefreshTriage 2 failuresTotal Tests5Passed2Failed2Skipped1Duration1.2 sResult distributionPassed2Failed2Skipped1IngestionIngestion statusComple",
       "lorem": false,
       "namelessLinks": 0,
       "namelessButtons": 0
@@ -72,14 +72,14 @@
     },
     {
       "name": "failure-detail",
-      "path": "/failures/d61807e0-6b89-4538-a10a-e805eacbc462",
-      "title": "alternating_probe · TestSentinel AI",
+      "path": "/failures/4bff6563-fc98-45e0-8c9f-f65602b0d138",
+      "title": "PaymentGatewayConnectivityTest · TestSentinel AI",
       "h1": [
-        "alternating_probe"
+        "PaymentGatewayConnectivityTest"
       ],
       "horizontalOverflow": false,
       "overflowBy": 0,
-      "mainText": "IngestedNot classifiedNot reviewedRun Phase6 live verification run 5 · Test alternating_probe · Failed 2d agoRefreshWhat failedExceptionNot capturedSeverityNot assignedAnalysis statusNot AnalyzedFailure idd61807e0-6b89-4",
+      "mainText": "IngestedNot classifiedNot reviewedRun run-01-genuine-defect.xml · Test PaymentGatewayConnectivityTest · Failed 11d agoRefreshWhat failedExceptionjava.net.ConnectExceptionSeverityNot assignedAnalysis statusNot AnalyzedFai",
       "lorem": false,
       "namelessLinks": 0,
       "namelessButtons": 0
@@ -156,14 +156,14 @@
     },
     {
       "name": "signature-detail",
-      "path": "/failure-signatures/4001f872-32a4-4962-a565-743ceb87e177",
-      "title": "Failure signature · TestSentinel AI",
+      "path": "/failure-signatures/237350b2-1aed-43a8-8526-4a54aa0b72e4",
+      "title": "java.net.ConnectException · TestSentinel AI",
       "h1": [
-        "Failure signature"
+        "java.net.ConnectException"
       ],
       "horizontalOverflow": false,
       "overflowBy": 0,
-      "mainText": "3 occurrencesFailures whose errors normalise to the same shape.RefreshView clusterFailures grouped here share a normalized failure pattern. This indicates a potential common failure mode, not a confirmed common root caus",
+      "mainText": "1 occurrencejava.net.ConnectExceptionFailures whose errors normalise to the same shape.RefreshView clusterFailures grouped here share a normalized failure pattern. This indicates a potential common failure mode, not a co",
       "lorem": false,
       "namelessLinks": 0,
       "namelessButtons": 0
@@ -219,7 +219,21 @@
       ],
       "horizontalOverflow": false,
       "overflowBy": 0,
-      "mainText": "Suite-level health, trends and recurring failure patterns.Suite views are not available yetThe API has no suite endpoint, so a suite list here could only be assembled from whichever runs happened to load — incomplete, wi",
+      "mainText": "Test suites and their health. Open a suite for its pass rate, flakiness, classification breakdown and trend.No single suite “health score” is published. The product specification permits one only where its formula is doc",
+      "lorem": false,
+      "namelessLinks": 0,
+      "namelessButtons": 0
+    },
+    {
+      "name": "suite-health",
+      "path": "/suites/3c339c38-c360-4648-91a4-af7d6ee29448",
+      "title": "Checkout Regression · TestSentinel AI",
+      "h1": [
+        "Checkout Regression"
+      ],
+      "horizontalOverflow": false,
+      "overflowBy": 0,
+      "mainText": "JUNIT4 testsPass rate, failure rate, flakiness, classifications and trend for this suite.RefreshSuite failuresTests4Pass Rate50.0%4 valid executionsFailure Rate50.0%2 failedFailures4Tests Requiring Review1Analysed, no hu",
       "lorem": false,
       "namelessLinks": 0,
       "namelessButtons": 0
@@ -233,7 +247,7 @@
       ],
       "horizontalOverflow": false,
       "overflowBy": 0,
-      "mainText": "Aggregate views across runs, failures and tests.Analytics are not available yetThese views need aggregate endpoints that the API does not expose yet. Nothing is shown here rather than an estimate assembled in the browser",
+      "mainText": "Aggregate views across runs, failures and tests. Every figure is a live count from the backend; nothing here is estimated.RefreshTime windowAll recorded historyLast 7 daysLast 30 daysLast 90 daysGranularityBy dayBy weekR",
       "lorem": false,
       "namelessLinks": 0,
       "namelessButtons": 0

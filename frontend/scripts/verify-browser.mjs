@@ -57,12 +57,14 @@ async function firstId(path, pick = (row) => row.id) {
 async function main() {
   mkdirSync(OUT, { recursive: true });
 
-  const [runId, failureId, signatureId, clusterId, testCaseId] = await Promise.all([
+  const [runId, failureId, signatureId, clusterId, testCaseId, suiteId] =
+    await Promise.all([
     firstId('test-runs'),
     firstId('failures'),
     firstId('failure-signatures'),
     firstId('failure-clusters'),
     firstId('test-cases'),
+    firstId('suites', (row) => row.suite.id),
   ]);
 
   const routes = [
@@ -82,6 +84,7 @@ async function main() {
     ['cluster-detail', clusterId && `/failure-clusters/${clusterId}`],
     ['jira-drafts', '/jira-drafts'],
     ['suites', '/suites'],
+    ['suite-health', suiteId && `/suites/${suiteId}`],
     ['analytics', '/analytics'],
     ['integrations', '/integrations'],
     ['settings', '/settings'],

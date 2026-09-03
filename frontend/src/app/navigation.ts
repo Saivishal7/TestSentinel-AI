@@ -62,7 +62,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         title: 'Test Cases',
         matchPrefix: '/test-cases',
       },
-      { path: '/suites', label: 'Suites', icon: 'suite', title: 'Suites' },
+      {
+        path: '/suites',
+        label: 'Suites',
+        icon: 'suite',
+        title: 'Suites',
+        matchPrefix: '/suites',
+      },
     ],
   },
   {

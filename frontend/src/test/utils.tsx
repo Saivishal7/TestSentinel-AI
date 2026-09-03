@@ -27,6 +27,10 @@ import { PageMetaProvider } from '../app/pageMeta';
 import { ToastProvider } from '../components/ui/Toast';
 import type {
   AIDecisionSummary,
+  DashboardResponse,
+  EvidenceGroup,
+  SuiteHealthResponse,
+  TrendResponse,
   FailureDetail,
   FailureHistory,
   FailureReviewState,
@@ -477,3 +481,214 @@ export const READINESS = {
     jira: { status: 'CONFIGURED', required: false, verified: false, detail: null },
   },
 };
+
+/* ================================================================== */
+/* Analytics fixtures (Phase 12)                                       */
+/*                                                                      */
+/* Rates are strings or null exactly as the wire carries them, and the  */
+/* trend deliberately contains a GAP (no 2026-05-02) so the "periods    */
+/* are omitted, not zero-filled" rule is exercised by real fixture      */
+/* shape rather than only by assertion.                                 */
+/* ================================================================== */
+
+export function dashboardResponse(
+  overrides: Partial<DashboardResponse> = {},
+): DashboardResponse {
+  return {
+    scope: {
+      is_demo_data: false,
+      date_from: null,
+      date_to: null,
+      suite_id: null,
+    },
+    generated_at: '2026-05-04T10:00:00Z',
+    total_runs: 11,
+    executions: {
+      total_executions: 24,
+      passed: 9,
+      failed: 8,
+      skipped: 3,
+      other: 4,
+      valid_executions: 17,
+      pass_rate: '52.94',
+      failure_rate: '47.06',
+    },
+    total_failures: 12,
+    classifications: {
+      total_failures: 12,
+      unclassified: 9,
+      counts: [
+        {
+          classification: 'GENUINE_FUNCTIONAL_DEFECT',
+          total: 2,
+          human_decided: 1,
+        },
+        { classification: 'FLAKY_UNSTABLE_TEST', total: 1, human_decided: 0 },
+      ],
+      source_note:
+        'Each failure is counted under the classification that currently stands: the human decision where one has been recorded, otherwise the current AI analysis.',
+    },
+    backlog: {
+      failures_awaiting_analysis: 12,
+      analyses_failed: 0,
+      failures_awaiting_review: 0,
+      quarantine_open: 0,
+      jira_drafts_open: 0,
+      jira_drafts_failed_submission: 0,
+      jira_issues_created: 0,
+    },
+    flakiness: {
+      assessed_tests: 6,
+      attention_tests: 1,
+      by_level: [
+        { level: 'CRITICAL', total: 1 },
+        { level: 'INSUFFICIENT_HISTORY', total: 5 },
+      ],
+      source_note:
+        'Produced by the flakiness engine and read as stored. Analytics does not recalculate a flakiness score.',
+    },
+    patterns: {
+      signature_count: 8,
+      cluster_count: 8,
+      recurring_signature_count: 3,
+      similarity_note:
+        'Signatures and clusters group failures that look alike. That is a potential common failure pattern, not a confirmed shared cause.',
+    },
+    coverage: {
+      failures_total: 12,
+      failures_analysed: 3,
+      analysis_coverage_rate: '25.00',
+      analyses_completed: 3,
+      reviews_recorded: 0,
+      human_agreed: 0,
+      human_overrode: 0,
+      agreement_rate: null,
+    },
+    ...overrides,
+  };
+}
+
+export function trendResponse(
+  overrides: Partial<TrendResponse> = {},
+): TrendResponse {
+  return {
+    scope: { is_demo_data: false, date_from: null, date_to: null, suite_id: null },
+    granularity: 'day',
+    points: [
+      {
+        period_start: '2026-05-01T00:00:00Z',
+        runs: 3,
+        executions: 11,
+        passed: 3,
+        failed: 3,
+        skipped: 5,
+        failures: 6,
+        pass_rate: '50.00',
+        failure_rate: '50.00',
+      },
+      // 2026-05-02 is deliberately absent: nothing ran that day.
+      {
+        period_start: '2026-05-03T00:00:00Z',
+        runs: 7,
+        executions: 8,
+        passed: 4,
+        failed: 4,
+        skipped: 0,
+        failures: 4,
+        pass_rate: '50.00',
+        failure_rate: '50.00',
+      },
+      {
+        period_start: '2026-05-04T00:00:00Z',
+        runs: 1,
+        executions: 5,
+        passed: 2,
+        failed: 1,
+        skipped: 2,
+        failures: 2,
+        pass_rate: '66.67',
+        failure_rate: '33.33',
+      },
+    ],
+    classification_points: [],
+    gap_note:
+      'Only periods containing recorded executions are returned. A missing period means nothing ran then; it is not a zero.',
+    ...overrides,
+  };
+}
+
+export function suiteHealth(
+  overrides: Partial<SuiteHealthResponse> = {},
+): SuiteHealthResponse {
+  return {
+    scope: {
+      is_demo_data: false,
+      date_from: null,
+      date_to: null,
+      suite_id: 'suite-1',
+    },
+    suite: { id: 'suite-1', name: 'Checkout Regression', framework: 'Selenium' },
+    generated_at: '2026-05-04T10:00:00Z',
+    total_tests: 4,
+    executions: {
+      total_executions: 8,
+      passed: 2,
+      failed: 2,
+      skipped: 2,
+      other: 2,
+      valid_executions: 4,
+      pass_rate: '50.00',
+      failure_rate: '50.00',
+    },
+    total_failures: 4,
+    classifications: {
+      total_failures: 4,
+      unclassified: 3,
+      counts: [
+        {
+          classification: 'GENUINE_FUNCTIONAL_DEFECT',
+          total: 1,
+          human_decided: 0,
+        },
+      ],
+      source_note: 'Effective classification.',
+    },
+    flakiness: {
+      assessed_tests: 0,
+      attention_tests: 0,
+      by_level: [],
+      source_note: 'Read as stored.',
+    },
+    tests_requiring_review: 1,
+    trend: trendResponse().points,
+    health_score: null,
+    health_score_note:
+      'No composite health score is published: the product specification permits one only when its formula is documented, and no formula is defined. The component metrics above are the documented suite health information.',
+    ...overrides,
+  };
+}
+
+export function evidenceGroups(): EvidenceGroup[] {
+  return [
+    {
+      evidence_type: 'ERROR_MESSAGE',
+      label: 'Error message',
+      items: [
+        {
+          id: 'ev-1',
+          evidence_type: 'ERROR_MESSAGE',
+          source: 'report',
+          is_available: true,
+          has_content: true,
+          content: 'Connection refused',
+          content_truncated: false,
+          content_size_bytes: 18,
+          mime_type: 'text/plain',
+          has_file_reference: false,
+          artifact_retrievable: false,
+          collected_at: '2026-05-01T10:00:00Z',
+        },
+      ],
+    },
+  ];
+}

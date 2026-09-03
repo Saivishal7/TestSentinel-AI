@@ -25,6 +25,7 @@ from fastapi import APIRouter
 
 from app.api.v1 import (
     analysis,
+    analytics,
     failures,
     flakiness,
     ingestion,
@@ -38,9 +39,12 @@ from app.api.v1 import (
 )
 
 api_router = APIRouter()
-# Ingestion is registered before the test-run reads so its literal
-# /test-runs/ingest path is matched ahead of /test-runs/{run_id}.
+# Literal paths are registered before the router that owns the same prefix
+# with a path parameter, because FastAPI matches in registration order:
+# /test-runs/ingest and /test-runs/compare would otherwise both be read as a
+# {run_id} and rejected as malformed UUIDs.
 api_router.include_router(ingestion.router)
+api_router.include_router(analytics.router)
 api_router.include_router(test_runs.router)
 api_router.include_router(test_cases.router)
 api_router.include_router(failures.router)

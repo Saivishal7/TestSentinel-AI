@@ -979,3 +979,213 @@ export interface ReadinessReport {
   demo_mode: boolean;
   dependencies: Record<string, DependencyReport>;
 }
+
+/* ------------------------------------------------------------------ */
+/* Analytics (Phase 12)                                                */
+/*                                                                      */
+/* Two conventions carry over from the backend and are load-bearing:    */
+/*                                                                      */
+/*  - A COUNT is a number. Zero means zero.                             */
+/*  - A RATE is `string | null` — a Decimal on the wire, and null when  */
+/*    the denominator was zero. Null is "not measurable", NOT 0%.       */
+/* ------------------------------------------------------------------ */
+
+export interface AnalyticsScope {
+  is_demo_data: boolean;
+  date_from: string | null;
+  date_to: string | null;
+  suite_id: string | null;
+}
+
+export interface ExecutionSummary {
+  total_executions: number;
+  passed: number;
+  failed: number;
+  skipped: number;
+  other: number;
+  valid_executions: number;
+  pass_rate: string | null;
+  failure_rate: string | null;
+}
+
+export interface ClassificationCount {
+  classification: FailureClassification | null;
+  total: number;
+  human_decided: number;
+}
+
+export interface ClassificationDistribution {
+  total_failures: number;
+  unclassified: number;
+  counts: ClassificationCount[];
+  source_note: string;
+}
+
+export interface BacklogSummary {
+  failures_awaiting_analysis: number;
+  analyses_failed: number;
+  failures_awaiting_review: number;
+  quarantine_open: number;
+  jira_drafts_open: number;
+  jira_drafts_failed_submission: number;
+  jira_issues_created: number;
+}
+
+export interface FlakinessLevelCount {
+  level: FlakinessLevel;
+  total: number;
+}
+
+export interface FlakinessAnalyticsSummary {
+  assessed_tests: number;
+  attention_tests: number;
+  by_level: FlakinessLevelCount[];
+  source_note: string;
+}
+
+export interface PatternSummary {
+  signature_count: number;
+  cluster_count: number;
+  recurring_signature_count: number;
+  similarity_note: string;
+}
+
+export interface AnalysisCoverageSummary {
+  failures_total: number;
+  failures_analysed: number;
+  analysis_coverage_rate: string | null;
+  analyses_completed: number;
+  reviews_recorded: number;
+  human_agreed: number;
+  human_overrode: number;
+  agreement_rate: string | null;
+}
+
+export interface DashboardResponse {
+  scope: AnalyticsScope;
+  generated_at: string;
+  total_runs: number;
+  executions: ExecutionSummary;
+  total_failures: number;
+  classifications: ClassificationDistribution;
+  backlog: BacklogSummary;
+  flakiness: FlakinessAnalyticsSummary;
+  patterns: PatternSummary;
+  coverage: AnalysisCoverageSummary;
+}
+
+export interface TrendPoint {
+  period_start: string;
+  runs: number;
+  executions: number;
+  passed: number;
+  failed: number;
+  skipped: number;
+  failures: number;
+  pass_rate: string | null;
+  failure_rate: string | null;
+}
+
+export interface ClassificationTrendPoint {
+  period_start: string;
+  counts: ClassificationCount[];
+}
+
+export interface TrendResponse {
+  scope: AnalyticsScope;
+  granularity: string;
+  points: TrendPoint[];
+  classification_points: ClassificationTrendPoint[];
+  gap_note: string;
+}
+
+export interface SuiteListItem {
+  suite: TestSuiteSummary;
+  test_count: number;
+}
+
+export interface SuiteHealthResponse {
+  scope: AnalyticsScope;
+  suite: TestSuiteSummary;
+  generated_at: string;
+  total_tests: number;
+  executions: ExecutionSummary;
+  total_failures: number;
+  classifications: ClassificationDistribution;
+  flakiness: FlakinessAnalyticsSummary;
+  tests_requiring_review: number;
+  trend: TrendPoint[];
+  /** Always null: no scoring formula is documented, so none is invented. */
+  health_score: null;
+  health_score_note: string;
+}
+
+export interface RunComparisonSide {
+  run_id: string;
+  name: string | null;
+  started_at: string | null;
+  executions: ExecutionSummary;
+}
+
+export interface RunComparisonResponse {
+  run_a: RunComparisonSide;
+  run_b: RunComparisonSide;
+  total_test_change: number;
+  new_failures: string[];
+  resolved_failures: string[];
+  still_failing: string[];
+  new_failure_signature_ids: string[];
+  pass_rate_change: string | null;
+  failure_rate_change: string | null;
+}
+
+export type SearchResourceType =
+  | 'test_case'
+  | 'test_run'
+  | 'failure'
+  | 'failure_signature'
+  | 'failure_cluster'
+  | 'jira_issue';
+
+export interface SearchResult {
+  resource_type: SearchResourceType;
+  id: string;
+  title: string;
+  subtitle: string | null;
+  matched_on: string;
+}
+
+export interface SearchResponse {
+  query: string;
+  total: number;
+  results: SearchResult[];
+  searched_types: string[];
+}
+
+export interface EvidenceItem {
+  id: string;
+  evidence_type: string;
+  source: string | null;
+  is_available: boolean;
+  has_content: boolean;
+  content: string | null;
+  content_truncated: boolean;
+  content_size_bytes: number | null;
+  mime_type: string | null;
+  has_file_reference: boolean;
+  artifact_retrievable: boolean;
+  collected_at: string | null;
+}
+
+export interface EvidenceGroup {
+  evidence_type: string;
+  label: string;
+  items: EvidenceItem[];
+}
+
+export interface FailureEvidenceResponse {
+  failure_id: string;
+  total: number;
+  groups: EvidenceGroup[];
+  provenance_note: string;
+}

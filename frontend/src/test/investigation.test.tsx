@@ -23,6 +23,7 @@ import * as api from '../services/api';
 import {
   setupUser,
   aiDecision,
+  evidenceGroups,
   failure,
   history,
   paginated,
@@ -69,6 +70,15 @@ beforeEach(() => {
   mocked.getFailureHistory.mockResolvedValue(wrap(history()));
   mocked.listJiraDrafts.mockResolvedValue(paginated([]));
   mocked.fetchReadiness.mockResolvedValue(READINESS as never);
+  // Phase 12: the page now reads the stored evidence itself.
+  mocked.getFailureEvidence.mockResolvedValue(
+    wrap({
+      failure_id: 'fail-1',
+      total: evidenceGroups().length,
+      groups: evidenceGroups(),
+      provenance_note: 'Recorded output from the test run.',
+    }),
+  );
 });
 
 describe('what failed', () => {
@@ -303,13 +313,21 @@ describe('evidence', () => {
     ).toBeInTheDocument();
   });
 
-  it('states that no screenshot is available rather than showing a placeholder', async () => {
+  it('states that no screenshot was captured rather than showing a placeholder', async () => {
     renderDetail();
 
     await screen.findByText('Supporting evidence');
-    expect(
-      screen.getByText(/no screenshot is available for this failure/i),
-    ).toBeInTheDocument();
+
+    // Absence is stated once, in the availability matrix, rather than twice.
+    const matrix = document.querySelector('.evidence-grid')!;
+    const chip = within(matrix as HTMLElement)
+      .getByText('Screenshot')
+      .closest('.evidence-chip')!;
+    expect(chip.className).toContain('evidence-chip--absent');
+    // And no actual image element pretends to be the screenshot. (role=img
+    // is not usable here: the confidence meter and charts legitimately use
+    // it for their accessible descriptions.)
+    expect(document.querySelector('img')).toBeNull();
   });
 
   it('shows the normalized form as derived, without replacing the original', async () => {

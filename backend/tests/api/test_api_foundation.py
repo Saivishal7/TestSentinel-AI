@@ -141,6 +141,20 @@ class TestApplicationStartup:
             f"{API}/jira-issues/{{issue_id}}",
             f"{API}/integrations",
             f"{API}/integrations/{{integration_id}}/test",
+            # Phase 12 — dashboard and analytics. Each maps to a section of
+            # docs/10_API_SPECIFICATION.md: 44 (dashboard), 45 (suite health),
+            # 46 (run comparison), 47 (search), 18 and 19 (evidence). The one
+            # path the specification does not name is /dashboard/trends, which
+            # serves docs/02 FR-039 and is nested under the dashboard resource
+            # rather than opening a new namespace.
+            f"{API}/dashboard",
+            f"{API}/dashboard/trends",
+            f"{API}/suites",
+            f"{API}/suites/{{suite_id}}/health",
+            f"{API}/test-runs/compare",
+            f"{API}/search",
+            f"{API}/failures/{{failure_id}}/evidence",
+            f"{API}/evidence/{{evidence_id}}",
         }
 
     def test_writes_are_limited_to_documented_workflows(

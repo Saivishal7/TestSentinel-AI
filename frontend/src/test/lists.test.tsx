@@ -11,7 +11,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 
-import { DashboardPage } from '../pages/DashboardPage';
 import { FailuresPage } from '../pages/FailuresPage';
 import { ApiError, NetworkError } from '../services/apiClient';
 import * as api from '../services/api';
@@ -21,7 +20,6 @@ import {
   failure,
   paginated,
   renderWithProviders,
-  testRun,
 } from './utils';
 
 vi.mock('../services/api');
@@ -296,57 +294,8 @@ describe('table rows are navigable', () => {
   });
 });
 
-describe('dashboard counts come from real queries', () => {
-  it('shows exact totals the backend reported for each attention query', async () => {
-    mocked.listFailures.mockImplementation(async (filters = {}) => {
-      if (filters.analysis_status === 'NOT_ANALYZED') return { ...EMPTY, pagination: { page: 1, page_size: 1, total: 12 } };
-      if (filters.analysis_status === 'FAILED') return { ...EMPTY, pagination: { page: 1, page_size: 1, total: 3 } };
-      return paginated([failure()], 40);
-    });
-    mocked.listQuarantineRecommendations.mockResolvedValue({
-      ...EMPTY,
-      pagination: { page: 1, page_size: 1, total: 2 },
-    });
-    mocked.listTestRuns.mockResolvedValue(paginated([testRun()], 10));
-
-    renderWithProviders(<DashboardPage />);
-
-    expect(await screen.findByText('12')).toBeInTheDocument();
-    expect(screen.getByText('3')).toBeInTheDocument();
-    expect(screen.getByText('2')).toBeInTheDocument();
-  });
-
-  it('links each attention count to the filtered list that produced it', async () => {
-    mocked.listFailures.mockResolvedValue({
-      ...EMPTY,
-      pagination: { page: 1, page_size: 1, total: 5 },
-    });
-
-    renderWithProviders(<DashboardPage />);
-
-    const link = await screen.findByRole('link', { name: /awaiting ai analysis/i });
-    expect(link).toHaveAttribute('href', '/failures?analysis_status=NOT_ANALYZED');
-  });
-
-  it('states that trend and distribution are unavailable instead of drawing them', async () => {
-    renderWithProviders(<DashboardPage />);
-
-    expect(
-      await screen.findByText(/failure distribution and trend are not available yet/i),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/analytics endpoints/i)).toBeInTheDocument();
-  });
-
-  it('labels the recent-activity total with the scope it actually covers', async () => {
-    mocked.listTestRuns.mockResolvedValue(paginated([testRun()], 1));
-
-    renderWithProviders(<DashboardPage />);
-
-    // The heading must name the scope; an unqualified total would read as an
-    // organisation-wide figure the API cannot supply.
-    expect(
-      await screen.findByText(/across the 1 most recent runs/i),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/not an organisation-wide figure/i)).toBeInTheDocument();
-  });
-});
+/*
+ * The dashboard now reads the Phase 12 aggregate endpoint rather than eight
+ * count probes, so its behaviour is covered in analytics.test.tsx alongside
+ * the endpoint it consumes.
+ */

@@ -289,3 +289,36 @@ details > summary::-webkit-details-marker {
 .outcome--error .outcome__icon {
   color: var(--error);
 }
+
+/* ================================================================== */
+/* Analytics charts (Phase 12)                                         */
+/* ================================================================== */
+
+/*
+ * A chart scrolls inside its own container rather than compressing to
+ * illegibility or pushing the page sideways — the same rule the dense tables
+ * follow.
+ */
+.chart-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+/* Fixed intrinsic size: the chart scrolls in its container rather than
+   stretching, so a one-point series stays one point wide. */
+.chart {
+  display: block;
+  flex: none;
+}
+
+.sparkline {
+  display: block;
+  flex: none;
+  overflow: visible;
+}
+
+/* A metric whose value could not be measured, as distinct from a zero. */
+.metric-unavailable {
+  color: var(--text-faint);
+  font-style: italic;
+}

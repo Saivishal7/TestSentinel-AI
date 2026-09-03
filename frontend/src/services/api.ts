@@ -18,6 +18,15 @@ import { LONG_TIMEOUT_MS, apiClient } from './apiClient';
 import type { QueryValue } from './apiClient';
 import type {
   AIAnalysisDetail,
+  DashboardResponse,
+  EvidenceItem,
+  FailureEvidenceResponse,
+  RunComparisonResponse,
+  SearchResourceType,
+  SearchResponse,
+  SuiteHealthResponse,
+  SuiteListItem,
+  TrendResponse,
   AIAnalysisListItem,
   DataResponse,
   FailureClusterDetail,
@@ -532,4 +541,93 @@ export function testIntegration(
   return apiClient.post(`${V1}/integrations/${integrationId}/test`, undefined, {
     timeoutMs: LONG_TIMEOUT_MS,
   });
+}
+
+/* ------------------------------------------------------------------ */
+/* Analytics (Phase 12)                                                */
+/*                                                                      */
+/* Paths are the ones docs/10_API_SPECIFICATION.md names. Each is a     */
+/* focused aggregate rather than one "everything" endpoint, so a screen */
+/* fetches only the sections it renders and a slow section cannot hold  */
+/* up the rest of the page.                                             */
+/* ------------------------------------------------------------------ */
+
+export interface DashboardParams {
+  date_from?: string;
+  date_to?: string;
+}
+
+export function getDashboard(
+  params: DashboardParams = {},
+  options: ReadOptions = {},
+): Promise<DataResponse<DashboardResponse>> {
+  return apiClient.get(`${V1}/dashboard`, { query: params as Query, ...options });
+}
+
+export interface TrendParams extends DashboardParams {
+  granularity?: 'day' | 'week';
+  suite_id?: string;
+}
+
+export function getTrends(
+  params: TrendParams = {},
+  options: ReadOptions = {},
+): Promise<DataResponse<TrendResponse>> {
+  return apiClient.get(`${V1}/dashboard/trends`, {
+    query: params as Query,
+    ...options,
+  });
+}
+
+export function listSuites(
+  params: { search?: string } = {},
+  options: ReadOptions = {},
+): Promise<PaginatedResponse<SuiteListItem>> {
+  return apiClient.get(`${V1}/suites`, { query: params as Query, ...options });
+}
+
+export function getSuiteHealth(
+  suiteId: string,
+  options: ReadOptions = {},
+): Promise<DataResponse<SuiteHealthResponse>> {
+  return apiClient.get(`${V1}/suites/${suiteId}/health`, options);
+}
+
+export function compareRuns(
+  runA: string,
+  runB: string,
+  options: ReadOptions = {},
+): Promise<DataResponse<RunComparisonResponse>> {
+  return apiClient.get(`${V1}/test-runs/compare`, {
+    query: { run_a: runA, run_b: runB },
+    ...options,
+  });
+}
+
+export interface SearchParams {
+  q: string;
+  type?: SearchResourceType;
+  limit?: number;
+  [key: string]: QueryValue;
+}
+
+export function search(
+  params: SearchParams,
+  options: ReadOptions = {},
+): Promise<DataResponse<SearchResponse>> {
+  return apiClient.get(`${V1}/search`, { query: params as Query, ...options });
+}
+
+export function getFailureEvidence(
+  failureId: string,
+  options: ReadOptions = {},
+): Promise<DataResponse<FailureEvidenceResponse>> {
+  return apiClient.get(`${V1}/failures/${failureId}/evidence`, options);
+}
+
+export function getEvidence(
+  evidenceId: string,
+  options: ReadOptions = {},
+): Promise<DataResponse<EvidenceItem>> {
+  return apiClient.get(`${V1}/evidence/${evidenceId}`, options);
 }
