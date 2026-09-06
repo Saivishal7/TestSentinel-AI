@@ -441,14 +441,14 @@ function HistoryCard({
 }) {
   if (isLoading) {
     return (
-      <Card title="Historical behaviour" icon="history">
+      <Card title="Historical behaviour" icon="history" accent="info">
         <LoadingState label="Retrieving historical context" />
       </Card>
     );
   }
   if (!history) {
     return (
-      <Card title="Historical behaviour" icon="history">
+      <Card title="Historical behaviour" icon="history" accent="info">
         <InlineError error={error} onRetry={onRetry} />
       </Card>
     );
@@ -460,6 +460,7 @@ function HistoryCard({
     <Card
       title="Historical behaviour"
       icon="history"
+      accent="info"
       subtitle="Has this test failed before, and what changed since last time?"
       actions={
         testCaseId ? (

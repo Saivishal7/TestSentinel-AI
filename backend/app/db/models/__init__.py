@@ -39,10 +39,12 @@ from app.db.models.enums import (
     IntegrationStatus,
     IntegrationType,
     JiraDraftStatus,
+    JiraStatusFilter,
     PriorityLevel,
     QuarantineReviewStatus,
     RecommendationStatus,
     RecommendationType,
+    ReviewStatusFilter,
     TestRunStatus,
 )
 from app.db.models.execution import TestExecution, TestRun
@@ -92,9 +94,11 @@ __all__ = [
     "IntegrationStatus",
     "IntegrationType",
     "JiraDraftStatus",
+    "JiraStatusFilter",
     "PriorityLevel",
     "QuarantineReviewStatus",
     "RecommendationStatus",
     "RecommendationType",
+    "ReviewStatusFilter",
     "TestRunStatus",
 ]

@@ -1,19 +1,23 @@
 /**
  * Failures — the central triage screen.
  *
- * Columns follow docs/11_FRONTEND_UI.md section 17, with one honest
- * departure. Section 17 also asks for classification, confidence, flakiness
- * and recommended action in the list, but the list endpoint returns none of
- * them: `GET /api/v1/failures` carries lifecycle state, analysis state,
- * severity and exception type only, and the effective classification lives on
- * the AI analysis, one request per failure away.
+ * Columns follow docs/11_FRONTEND_UI.md section 17.
  *
- * Rather than fire a request per row, or print `failure_type` (a column no
- * phase writes) as though it were the AI's conclusion, the list shows what it
- * genuinely knows and the detail page shows the assessment. The gap is
- * recorded in the Phase 11 report rather than papered over.
+ * CLASSIFICATION IN THE LIST
+ * --------------------------
+ * Phase 11 left this column out on purpose: `failure_type` was a column no
+ * phase wrote, so printing it would have labelled every failure "Not
+ * classified" regardless of what the AI had concluded. Phase 13 made the
+ * column a maintained cache of the effective classification - the human
+ * decision where one exists, otherwise the current AI analysis - so it can
+ * now be shown, and shown as what it is.
  *
- * Every filter offered here is one the backend accepts.
+ * Confidence and recommended action still are not in the list response, and
+ * are still one request per row away, so they remain on the detail page.
+ *
+ * Every filter offered here is one the backend actually applies. The set is
+ * the documented one (docs/10 section 16.1, docs/11 section 18); a control is
+ * never rendered for a parameter the API would ignore.
  */
 
 import { useMemo, useState } from 'react';
@@ -35,17 +39,39 @@ import { RefreshButton } from '../features/system/SystemStatus';
 import { listFailures } from '../services/api';
 import {
   ALL_ANALYSIS_STATUSES,
+  ALL_CLASSIFICATIONS,
+  ALL_FLAKINESS_LEVELS,
+  ALL_JIRA_STATUS_FILTERS,
+  ALL_REVIEW_STATUS_FILTERS,
   analysisStatusTone,
+  classificationLabel,
+  classificationTone,
   formatDateTime,
   formatRelative,
   humanize,
+  jiraStatusFilterLabel,
+  reviewStatusFilterLabel,
 } from '../services/display';
 import { useDebounced, useUrlFilters } from '../hooks/useUrlFilters';
 import { useQuery } from '../hooks/useQuery';
 import type { FailureListItem, PriorityLevel } from '../services/types';
 
 const PAGE_SIZE = 25;
-const FILTER_KEYS = ['analysis_status', 'framework', 'test_run_id', 'suite_id', 'test_case_id'];
+const FILTER_KEYS = [
+  'classification',
+  'analysis_status',
+  'review_status',
+  'jira_status',
+  'flakiness_level',
+  'confidence_min',
+  'confidence_max',
+  'framework',
+  'test_run_id',
+  'suite_id',
+  'test_case_id',
+  'failure_signature_id',
+  'cluster_id',
+];
 
 const SEVERITY_TONE: Record<PriorityLevel, 'error' | 'warn' | 'info' | 'neutral'> = {
   CRITICAL: 'error',
@@ -59,11 +85,18 @@ export function FailuresPage() {
   const [searchDraft, setSearchDraft] = useState(filters.get('search'));
   const search = useDebounced(searchDraft, 350);
 
+  const classification = filters.get('classification');
   const analysisStatus = filters.get('analysis_status');
+  const reviewStatus = filters.get('review_status');
+  const jiraStatus = filters.get('jira_status');
+  const flakinessLevel = filters.get('flakiness_level');
+  const confidenceMin = filters.get('confidence_min');
   const framework = filters.get('framework');
   const testRunId = filters.get('test_run_id');
   const suiteId = filters.get('suite_id');
   const testCaseId = filters.get('test_case_id');
+  const signatureId = filters.get('failure_signature_id');
+  const clusterId = filters.get('cluster_id');
   const page = filters.page;
 
   const query = useQuery(
@@ -72,16 +105,43 @@ export function FailuresPage() {
         {
           page,
           page_size: PAGE_SIZE,
+          classification: classification || undefined,
           analysis_status: analysisStatus || undefined,
+          review_status: reviewStatus || undefined,
+          jira_status: jiraStatus || undefined,
+          flakiness_level: flakinessLevel || undefined,
+          // Sent only when it parses as a number: an unparseable value would
+          // be rejected by the API as a 422 rather than quietly widening the
+          // list, so it is dropped here instead.
+          confidence_min: Number.isFinite(Number(confidenceMin)) && confidenceMin
+            ? Number(confidenceMin)
+            : undefined,
           framework: framework || undefined,
           test_run_id: testRunId || undefined,
           suite_id: suiteId || undefined,
           test_case_id: testCaseId || undefined,
+          failure_signature_id: signatureId || undefined,
+          cluster_id: clusterId || undefined,
           search: search || undefined,
         },
         { signal },
       ),
-    [page, analysisStatus, framework, testRunId, suiteId, testCaseId, search],
+    [
+      page,
+      classification,
+      analysisStatus,
+      reviewStatus,
+      jiraStatus,
+      flakinessLevel,
+      confidenceMin,
+      framework,
+      testRunId,
+      suiteId,
+      testCaseId,
+      signatureId,
+      clusterId,
+      search,
+    ],
   );
 
   const activeFilters = filters.activeCount(FILTER_KEYS);
@@ -134,8 +194,21 @@ export function FailuresPage() {
           ),
       },
       {
+        key: 'classification',
+        header: 'Classification',
+        render: (failure) =>
+          failure.failure_type === 'UNCLASSIFIED' ? (
+            <span className="faint text-sm">Not classified</span>
+          ) : (
+            <Badge tone={classificationTone(failure.failure_type)} size="sm">
+              {classificationLabel(failure.failure_type)}
+            </Badge>
+          ),
+      },
+      {
         key: 'analysis',
         header: 'AI Analysis',
+        hideBelow: 'md',
         render: (failure) => (
           <Badge tone={analysisStatusTone(failure.analysis_status)} size="sm">
             {humanize(failure.analysis_status)}
@@ -187,6 +260,24 @@ export function FailuresPage() {
           />
         </div>
         <div className="filter-bar__control">
+          <label className="sr-only" htmlFor="failure-classification">
+            Classification
+          </label>
+          <Select
+            id="failure-classification"
+            placeholder="Any classification"
+            value={classification}
+            onChange={(event) => filters.set('classification', event.target.value)}
+            options={[
+              { value: 'UNCLASSIFIED', label: 'Not classified' },
+              ...ALL_CLASSIFICATIONS.map((value) => ({
+                value,
+                label: classificationLabel(value),
+              })),
+            ]}
+          />
+        </div>
+        <div className="filter-bar__control">
           <label className="sr-only" htmlFor="failure-analysis-status">
             AI analysis status
           </label>
@@ -199,6 +290,74 @@ export function FailuresPage() {
               value,
               label: humanize(value),
             }))}
+          />
+        </div>
+        <div className="filter-bar__control">
+          <label className="sr-only" htmlFor="failure-review-status">
+            Review status
+          </label>
+          <Select
+            id="failure-review-status"
+            placeholder="Any review status"
+            value={reviewStatus}
+            onChange={(event) => filters.set('review_status', event.target.value)}
+            options={ALL_REVIEW_STATUS_FILTERS.map((value) => ({
+              value,
+              label: reviewStatusFilterLabel(value),
+            }))}
+          />
+        </div>
+        <div className="filter-bar__control">
+          <label className="sr-only" htmlFor="failure-jira-status">
+            Jira status
+          </label>
+          <Select
+            id="failure-jira-status"
+            placeholder="Any Jira status"
+            value={jiraStatus}
+            onChange={(event) => filters.set('jira_status', event.target.value)}
+            options={ALL_JIRA_STATUS_FILTERS.map((value) => ({
+              value,
+              label: jiraStatusFilterLabel(value),
+            }))}
+          />
+        </div>
+        <div className="filter-bar__control">
+          <label className="sr-only" htmlFor="failure-flakiness-level">
+            Flakiness level
+          </label>
+          <Select
+            id="failure-flakiness-level"
+            placeholder="Any flakiness"
+            value={flakinessLevel}
+            onChange={(event) => filters.set('flakiness_level', event.target.value)}
+            options={ALL_FLAKINESS_LEVELS.map((value) => ({
+              value,
+              label: humanize(value),
+            }))}
+          />
+        </div>
+        <div className="filter-bar__control">
+          <label className="sr-only" htmlFor="failure-confidence-min">
+            Minimum AI confidence
+          </label>
+          {/*
+            A lower bound only. The documented pair is min/max, but a range
+            control that can express "80 to 20" invites a silently empty list;
+            "at least this confident" is the question a triager actually asks,
+            and the API still accepts both bounds for a caller that needs them.
+          */}
+          <Select
+            id="failure-confidence-min"
+            placeholder="Any confidence"
+            value={confidenceMin}
+            onChange={(event) => filters.set('confidence_min', event.target.value)}
+            options={[
+              { value: '80', label: 'Confidence 80+' },
+              { value: '60', label: 'Confidence 60+' },
+              { value: '40', label: 'Confidence 40+' },
+              { value: '1', label: 'Any measured confidence' },
+            ]}
           />
         </div>
         <div className="filter-bar__end">

@@ -320,12 +320,6 @@ class AIAnalysisService:
             ),
         )
 
-        # The denormalised columns on the failure are a cache of what this
-        # analysis says. Refreshing them here is what makes the documented
-        # classification and analysis_status filters answer correctly
-        # (docs/06 section 9.2; docs/10 section 16.1).
-        sync_failure_derived_state(self._session, failure)
-
         recommendation = analysis_repo.insert_recommendation(
             self._session,
             Recommendation(
@@ -337,6 +331,19 @@ class AIAnalysisService:
                 is_demo_data=failure.is_demo_data,
             ),
         )
+
+        # The denormalised columns on the failure are a cache of what this
+        # analysis says. Refreshing them here is what makes the documented
+        # classification and analysis_status filters answer correctly
+        # (docs/06 section 9.2; docs/10 section 16.1).
+        #
+        # Deliberately AFTER the recommendation is inserted. The sync
+        # re-reads the current analysis, and that read eagerly loads the
+        # recommendations collection; running it first would cache an
+        # empty collection on the analysis for the rest of the session,
+        # so a caller that analysed and then read back in one request
+        # would see an analysis with no recommendation.
+        sync_failure_derived_state(self._session, failure)
 
         # A QUARANTINE_REVIEW recommendation links to the quarantine workflow
         # so a reviewer sees why review was raised. The flakiness gate still

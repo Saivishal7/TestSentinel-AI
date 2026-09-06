@@ -23,7 +23,13 @@ from fastapi import APIRouter, Query, status
 from app.ai.errors import AINotConfiguredError
 from app.api.v1.analysis import raise_for_analysis_error, serialize_analysis
 from app.api.v1.deps import DbSession, Pagination
-from app.db.models import AnalysisStatus, FailureType
+from app.db.models import (
+    AnalysisStatus,
+    FailureType,
+    FlakinessLevel,
+    JiraStatusFilter,
+    ReviewStatusFilter,
+)
 from app.schemas.analysis import AIAnalysisDetail, AIAnalysisListItem
 from app.schemas.common import (
     DEFAULT_PAGE_SIZE,
@@ -58,6 +64,47 @@ def list_failures(
         ),
     ] = None,
     analysis_status: AnalysisStatus | None = None,
+    review_status: Annotated[
+        ReviewStatusFilter | None,
+        Query(
+            description=(
+                "The decision on the review that currently stands. "
+                "NOT_REVIEWED means no human decision has been recorded."
+            )
+        ),
+    ] = None,
+    jira_status: Annotated[
+        JiraStatusFilter | None,
+        Query(
+            description=(
+                "Matches failures having a Jira draft in this state. "
+                "NOT_DRAFTED means no draft was ever created."
+            )
+        ),
+    ] = None,
+    confidence_min: Annotated[
+        int | None,
+        Query(
+            ge=0,
+            le=100,
+            description=(
+                "Lowest confidence to include. Failures whose current "
+                "analysis produced no confidence are excluded."
+            ),
+        ),
+    ] = None,
+    confidence_max: Annotated[int | None, Query(ge=0, le=100)] = None,
+    flakiness_level: Annotated[
+        FlakinessLevel | None,
+        Query(
+            description=(
+                "Persisted flakiness level of the failure's test case. "
+                "Never recomputed here."
+            )
+        ),
+    ] = None,
+    failure_signature_id: uuid.UUID | None = None,
+    cluster_id: uuid.UUID | None = None,
     test_case_id: uuid.UUID | None = None,
     test_run_id: uuid.UUID | None = None,
     suite_id: uuid.UUID | None = None,
@@ -75,6 +122,13 @@ def list_failures(
         page_size=page.page_size,
         classification=classification,
         analysis_status=analysis_status,
+        review_status=review_status,
+        jira_status=jira_status,
+        confidence_min=confidence_min,
+        confidence_max=confidence_max,
+        flakiness_level=flakiness_level,
+        failure_signature_id=failure_signature_id,
+        cluster_id=cluster_id,
         test_case_id=test_case_id,
         test_run_id=test_run_id,
         suite_id=suite_id,

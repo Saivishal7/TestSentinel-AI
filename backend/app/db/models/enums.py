@@ -400,3 +400,54 @@ class IntegrationStatus(_StrEnum):
     NOT_CONFIGURED = "NOT_CONFIGURED"
     DISCONNECTED = "DISCONNECTED"
     ERROR = "ERROR"
+
+
+# ---------------------------------------------------------------------------
+# Derived filter vocabularies
+# ---------------------------------------------------------------------------
+#
+# docs/10_API_SPECIFICATION.md section 16.1 and docs/11_FRONTEND_UI.md section
+# 18 both require `review_status` and `jira_status` as failure-list filters,
+# but neither document enumerates their values. The two sets below are
+# DERIVED: each is the documented state enum for the underlying record, plus
+# one explicit value for "no such record exists". No new state is invented -
+# a failure either has a standing review/draft, whose documented state is the
+# filter value, or it has none, which is itself the most useful thing to
+# filter on.
+
+
+class ReviewStatusFilter(_StrEnum):
+    """Whether a failure has a standing human decision, and which.
+
+    DERIVED from HumanReviewDecision (docs/06 section 21.2). NOT_REVIEWED
+    covers a failure with no HumanReview row at all; the remaining values
+    match the decision on the review that currently stands, which is the most
+    recent one (docs/06 section 55).
+    """
+
+    NOT_REVIEWED = "NOT_REVIEWED"
+    ACCEPT = "ACCEPT"
+    OVERRIDE = "OVERRIDE"
+    REJECT = "REJECT"
+    NEEDS_MORE_INVESTIGATION = "NEEDS_MORE_INVESTIGATION"
+
+
+class JiraStatusFilter(_StrEnum):
+    """Where a failure stands in the Jira defect workflow.
+
+    DERIVED from JiraDraftStatus (docs/06 section 27, docs/12 section 59).
+    NOT_DRAFTED covers a failure for which no draft was ever created. The
+    remaining values are the draft's own documented states, so a failure is
+    only ever reported as SUBMITTED where a draft actually reached that state
+    against a confirmed Jira response.
+    """
+
+    NOT_DRAFTED = "NOT_DRAFTED"
+    DRAFT = "DRAFT"
+    UNDER_REVIEW = "UNDER_REVIEW"
+    EDITED = "EDITED"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    SUBMITTING = "SUBMITTING"
+    SUBMITTED = "SUBMITTED"
+    FAILED_SUBMISSION = "FAILED_SUBMISSION"

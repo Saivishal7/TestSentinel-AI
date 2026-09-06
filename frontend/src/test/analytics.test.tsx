@@ -73,12 +73,26 @@ describe('dashboard reads the aggregate endpoint', () => {
     expect(within(card as HTMLElement).getByText('12')).toBeInTheDocument();
   });
 
-  it('links attention counts to the failure list, not to a broken filter', async () => {
+  it('drills through to exactly the failures a count came from', async () => {
+    renderWithProviders(<DashboardPage />);
+
+    // Phase 13 made analysis_status a maintained column, so these counts can
+    // link to the list that produced them instead of to everything.
+    expect(
+      await screen.findByRole('link', { name: /analyses failed/i }),
+    ).toHaveAttribute('href', '/failures?analysis_status=FAILED');
+    expect(screen.getByRole('link', { name: /awaiting review/i })).toHaveAttribute(
+      'href',
+      '/failures?analysis_status=COMPLETED&review_status=NOT_REVIEWED',
+    );
+  });
+
+  it('leaves a count with no single filter value pointing at the whole list', async () => {
     renderWithProviders(<DashboardPage />);
 
     const link = await screen.findByRole('link', { name: /awaiting ai analysis/i });
-    // The analysis_status filter reads a column no phase writes, so it cannot
-    // answer "analysed". Linking to it would send the user to a wrong list.
+    // This backlog spans NOT_ANALYZED and FAILED. Filtering to either one
+    // would show fewer rows than the number on the card claims.
     expect(link).toHaveAttribute('href', '/failures');
   });
 

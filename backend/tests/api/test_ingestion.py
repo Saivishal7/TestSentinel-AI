@@ -460,6 +460,40 @@ class TestPartialIngestion:
         assert data["issues"][0]["location"]
         assert data["issues"][0]["reason"]
 
+    def test_the_reason_for_a_partial_ingestion_outlives_the_response(
+        self, client: TestClient, session: Session
+    ) -> None:
+        """A status of PARTIALLY_COMPLETED must be able to explain itself.
+
+        The issue list is returned once, in the upload response. Anyone
+        opening the run afterwards - which is everyone, later - used to see
+        the status with nothing behind it.
+        """
+        from app.db.models import TestRun
+
+        run_id = upload(client, "junit_partial.xml").json()["data"]["run_id"]
+
+        run = session.get(TestRun, run_id)
+        assert run is not None
+        assert run.ingestion_error is not None
+        assert "could not be parsed" in run.ingestion_error
+
+        # And it is readable through the API, where the field already existed
+        # and was always null.
+        detail = client.get(f"{API}/test-runs/{run_id}").json()["data"]
+        assert detail["ingestion_error"] == run.ingestion_error
+
+    def test_a_clean_report_records_no_ingestion_error(
+        self, client: TestClient, session: Session
+    ) -> None:
+        from app.db.models import TestRun
+
+        run_id = upload(client, "junit_mixed.xml").json()["data"]["run_id"]
+
+        run = session.get(TestRun, run_id)
+        assert run is not None
+        assert run.ingestion_error is None
+
     def test_valid_records_from_a_partial_report_are_persisted(
         self, client: TestClient, session: Session
     ) -> None:

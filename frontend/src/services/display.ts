@@ -29,8 +29,10 @@ import type {
   IngestionStatus,
   IntegrationStatus,
   JiraDraftStatus,
+  JiraStatusFilter,
   QuarantineReviewStatus,
   RecommendationType,
+  ReviewStatusFilter,
   TestRunStatus,
 } from './types';
 
@@ -422,6 +424,44 @@ export function reviewDecisionTone(value: HumanReviewDecision): Tone {
 
 export function reviewDecisionHelp(value: HumanReviewDecision): string {
   return REVIEW_DECISION_HELP[value] ?? '';
+}
+
+/* ------------------------------------------------------------------ */
+/* Failure list filter vocabularies                                    */
+/* ------------------------------------------------------------------ */
+
+/*
+ * NOT_REVIEWED and NOT_DRAFTED lead each list because "nobody has looked at
+ * this yet" is the state a triage screen is usually opened to find.
+ */
+export const ALL_REVIEW_STATUS_FILTERS: ReviewStatusFilter[] = [
+  'NOT_REVIEWED',
+  'ACCEPT',
+  'OVERRIDE',
+  'REJECT',
+  'NEEDS_MORE_INVESTIGATION',
+];
+
+export const ALL_JIRA_STATUS_FILTERS: JiraStatusFilter[] = [
+  'NOT_DRAFTED',
+  'DRAFT',
+  'UNDER_REVIEW',
+  'EDITED',
+  'APPROVED',
+  'REJECTED',
+  'SUBMITTING',
+  'SUBMITTED',
+  'FAILED_SUBMISSION',
+];
+
+export function reviewStatusFilterLabel(value: ReviewStatusFilter): string {
+  return value === 'NOT_REVIEWED'
+    ? 'Not reviewed'
+    : reviewDecisionShort(value);
+}
+
+export function jiraStatusFilterLabel(value: JiraStatusFilter): string {
+  return value === 'NOT_DRAFTED' ? 'No draft' : humanize(value);
 }
 
 const FEEDBACK_LABELS: Record<HumanFeedbackType, string> = {

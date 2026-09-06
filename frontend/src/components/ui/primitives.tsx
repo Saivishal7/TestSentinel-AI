@@ -231,8 +231,12 @@ interface CardProps {
   icon?: IconName;
   actions?: ReactNode;
   footer?: ReactNode;
-  /** A coloured rail marking the card's semantic role. */
-  accent?: 'accent' | 'error' | 'warn' | 'ok' | 'violet';
+  /**
+   * A coloured rail, header wash and tinted icon marking the card's
+   * semantic role. Two of these are reserved product-wide: `violet` means
+   * AI inference, `info` means evidence and source material.
+   */
+  accent?: 'accent' | 'error' | 'warn' | 'ok' | 'violet' | 'info';
   /** Removes body padding, for a card whose body is a table. */
   flush?: boolean;
   children?: ReactNode;

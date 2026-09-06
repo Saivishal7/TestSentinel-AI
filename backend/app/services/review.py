@@ -71,6 +71,7 @@ from app.db.models import (
     QuarantineReview,
 )
 from app.repositories import review as review_repo
+from app.services.derived_state import sync_failure_derived_state
 
 logger = get_logger(__name__)
 
@@ -245,11 +246,18 @@ class HumanReviewService:
             ),
         )
 
-        # DERIVED state on the failure, and the only field this service
-        # writes to it. Source columns - raw_error_message, stack_trace,
-        # failure_timestamp - are untouched.
+        # DERIVED state on the failure. Source columns -
+        # raw_error_message, stack_trace, failure_timestamp - are
+        # untouched, here and in the derived-state sync below.
         failure.failure_status = FAILURE_STATUS_AFTER_DECISION[decision]
         self._session.flush()
+
+        # A human decision can change the classification the product
+        # stands behind, so the denormalised columns that answer the
+        # documented filters are recomputed from the authoritative
+        # records here too. This reads the review just written; it does
+        # not modify it, nor any AIAnalysis (docs/06 sections 9.2, 56).
+        sync_failure_derived_state(self._session, failure)
 
         logger.info(
             "Human review recorded",

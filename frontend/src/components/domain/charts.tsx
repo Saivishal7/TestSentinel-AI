@@ -106,6 +106,26 @@ export function TrendChart({
             {points.length === 1 ? 'period' : 'periods'}. The same figures are
             listed in the table below.
           </title>
+          {/*
+            A vertical fade per series. Cosmetic only: the hue is unchanged,
+            so the legend swatch and the bar still match, and the figures
+            remain in the table below either way.
+          */}
+          <defs>
+            {TREND_SERIES.map((series) => (
+              <linearGradient
+                key={series.key}
+                id={`${titleId}-${series.key}`}
+                x1="0"
+                y1="0"
+                x2="0"
+                y2="1"
+              >
+                <stop offset="0%" stopColor={series.colour} stopOpacity="0.95" />
+                <stop offset="100%" stopColor={series.colour} stopOpacity="0.45" />
+              </linearGradient>
+            ))}
+          </defs>
           {points.map((point, index) => {
             const groupX = index * barGroupWidth;
             const barWidth = Math.max((barGroupWidth - 10) / 2, 3);
@@ -122,8 +142,13 @@ export function TrendChart({
                   y={height - barHeight}
                   width={barWidth}
                   height={barHeight}
-                  fill={series.colour}
-                  opacity={value === 0 ? 0.25 : 0.9}
+                  // A rounded cap, clamped so a short bar is not turned into
+                  // a lozenge that reads taller than the value it plots.
+                  rx={Math.min(2, barHeight / 2)}
+                  fill={
+                    value === 0 ? series.colour : `url(#${titleId}-${series.key})`
+                  }
+                  opacity={value === 0 ? 0.25 : 1}
                 >
                   <title>
                     {formatDate(point.period_start)} — {series.label}: {value}
@@ -132,6 +157,15 @@ export function TrendChart({
               );
             });
           })}
+          {/* A baseline, so bars sit on something rather than float. */}
+          <line
+            x1="0"
+            y1={height - 0.5}
+            x2={width}
+            y2={height - 0.5}
+            stroke="var(--border-strong)"
+            strokeWidth="1"
+          />
         </svg>
       </div>
 
@@ -281,9 +315,13 @@ export function ClassificationChart({
             <span
               key={segment.key}
               className="distribution__part"
+              title={`${segment.label}: ${segment.value}`}
               style={{
                 width: `${(segment.value / total) * 100}%`,
-                background: segment.colour,
+                // A vertical fade in the segment's own hue. The hue is what
+                // carries the meaning and it is unchanged; the fade only
+                // stops a wide bar reading as a flat block of colour.
+                background: `linear-gradient(180deg, ${segment.colour}, color-mix(in srgb, ${segment.colour} 72%, transparent))`,
               }}
             />
           ))}
@@ -375,7 +413,25 @@ export function PassRateSparkline({ points }: { points: TrendPoint[] }) {
           Pass rate across {measured.length} measured periods, most recently{' '}
           {formatPercent(latest)}
         </title>
-        <path d={path} fill="none" stroke="var(--accent)" strokeWidth="1.5" />
+        <path
+          d={path}
+          fill="none"
+          stroke="var(--accent)"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {/* The most recent measured point, marked so the end of the trace is
+            unambiguous when the line runs off a short series. */}
+        <circle
+          cx={measured[measured.length - 1].index * step}
+          cy={
+            height -
+            (Number.parseFloat(measured[measured.length - 1].rate) / 100) * height
+          }
+          r="2"
+          fill="var(--accent)"
+        />
       </svg>
       <span className="mono text-sm">{formatPercent(latest)}</span>
     </span>

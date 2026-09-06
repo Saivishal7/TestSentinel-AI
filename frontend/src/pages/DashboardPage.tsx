@@ -229,12 +229,16 @@ export function DashboardPage() {
       {/*
         ---- What needs a person. The most important block. -------
 
-        These cards link to the failure list rather than to a filtered view.
-        The documented analysis_status filter cannot express "analysed":
-        failures.analysis_status is never advanced past its NOT_ANALYZED
-        default by any phase, so filtering on it returns either everything or
-        nothing. Linking to a filter that answers wrongly would be worse than
-        linking to the whole list; the gap is recorded in the Phase 12 report.
+        Each card links to the list that contains exactly the records it
+        counted. Phase 12 could not do this: analysis_status was a column no
+        phase wrote, so every filtered link would have led to the wrong list.
+        Phase 13 made it a maintained cache, so the links are now real.
+
+        "Awaiting AI analysis" is the exception and stays unfiltered on
+        purpose. Its count is every failure WITHOUT a completed analysis,
+        which spans NOT_ANALYZED and FAILED; no single filter value expresses
+        that, and pointing it at one of the two would show a smaller list than
+        the number on the card. An honest wide list beats a precise wrong one.
       */}
       <section className="stack stack--tight">
         <h2 className="section-header__title">Requires attention</h2>
@@ -251,13 +255,13 @@ export function DashboardPage() {
               value={data.backlog.failures_awaiting_analysis}
               tone={attention(data.backlog.failures_awaiting_analysis, 'warn')}
               to="/failures"
-              meta="Failures with no analysis yet"
+              meta="No completed analysis yet"
             />
             <StatCard
               label="Analyses failed"
               value={data.backlog.analyses_failed}
               tone={attention(data.backlog.analyses_failed, 'error')}
-              to="/failures"
+              to="/failures?analysis_status=FAILED"
               meta="Evidence preserved — can be retried"
             />
             <StatCard
@@ -317,6 +321,9 @@ export function DashboardPage() {
             label="Awaiting review"
             value={data.backlog.failures_awaiting_review}
             tone={attention(data.backlog.failures_awaiting_review, 'warn')}
+            // Exactly the backlog definition: analysed, and no human
+            // decision recorded against it.
+            to="/failures?analysis_status=COMPLETED&review_status=NOT_REVIEWED"
             meta="Analysed, no human decision"
           />
         </div>

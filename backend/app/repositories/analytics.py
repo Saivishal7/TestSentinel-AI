@@ -6,9 +6,12 @@ aggregate. Nothing in this module loads a table into Python to count it.
 THE EFFECTIVE CLASSIFICATION
 ----------------------------
 The single most important query in this file. A failure's classification is
-NOT read from ``failures.failure_type`` - no phase writes that column, so it
-is UNCLASSIFIED on every row. The authoritative value follows the hierarchy in
-docs/06_DATA_MODEL.md section 56:
+NOT read from ``failures.failure_type``. That column is a denormalised cache
+maintained by ``app.services.derived_state`` so the documented list filters
+can be answered by an index; the aggregates here go to the records the cache
+is derived FROM, so a figure can never inherit a stale cache. The
+authoritative value follows the hierarchy in docs/06_DATA_MODEL.md section
+56:
 
     human review (authoritative for the final decision)
         falling back to
@@ -333,10 +336,10 @@ def analysed_failure_ids():
     """Failures that actually have a completed AI analysis.
 
     Derived from the AIAnalysis rows, NOT from ``failures.analysis_status``.
-    That denormalised column is only ever written with its default: nothing in
-    any phase advances it, so every failure reads NOT_ANALYZED for ever.
-    Counting it would report "0 analysed" on a database full of completed
-    analyses, and would peg the review backlog at zero permanently.
+    Phase 13 made that denormalised column correct, but it stays a cache: an
+    aggregate that reported coverage from a cache would understate it the
+    moment a single write path was missed, and coverage is exactly the figure
+    that must not quietly read low. A test asserts the two agree.
 
     The analysis row is the authoritative record of what the AI concluded
     (docs/06_DATA_MODEL.md section 56), and it is the same source the
@@ -533,7 +536,7 @@ def analysis_coverage(session: Session, *, is_demo_data: bool) -> AnalysisCovera
     return AnalysisCoverage(
         failures_total=count_rows(session, Failure, is_demo_data=is_demo_data),
         # Same authoritative source as the backlog: the analysis rows, not
-        # the unwritten failures.analysis_status column.
+        # the denormalised failures.analysis_status cache.
         failures_analysed=count_rows(
             session,
             Failure,

@@ -149,6 +149,15 @@ export type JiraDraftStatus =
   | 'SUBMITTED'
   | 'FAILED_SUBMISSION';
 
+/*
+ * Filter vocabularies for the failure list. Each is the documented state
+ * enum for the underlying record plus one value for "no such record", which
+ * is how the API expresses them (docs/10 section 16.1).
+ */
+export type ReviewStatusFilter = 'NOT_REVIEWED' | HumanReviewDecision;
+
+export type JiraStatusFilter = 'NOT_DRAFTED' | JiraDraftStatus;
+
 export type IntegrationType = 'JIRA' | 'JENKINS' | 'AZURE_DEVOPS';
 
 export type IntegrationStatus =

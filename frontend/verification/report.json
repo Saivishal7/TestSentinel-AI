@@ -9,7 +9,7 @@
       ],
       "horizontalOverflow": false,
       "overflowBy": 0,
-      "mainText": "What ran, what failed, and what is waiting on a person. Every figure below is a live aggregate from the backend.RefreshUpload ResultsRequires attentionAwaiting AI analysis11Failures with no analysis yetAnalyses failed0Ev",
+      "mainText": "What ran, what failed, and what is waiting on a person. Every figure below is a live aggregate from the backend.RefreshUpload ResultsRequires attentionAwaiting AI analysis11No completed analysis yetAnalyses failed0Eviden",
       "lorem": false,
       "namelessLinks": 0,
       "namelessButtons": 0
@@ -65,7 +65,7 @@
       ],
       "horizontalOverflow": false,
       "overflowBy": 0,
-      "mainText": "Every recorded test failure. Open one to see the evidence, the AI assessment, its history, and the actions available to you.Search failuresAI analysis statusAny analysis statusNot AnalyzedPendingIn ProgressCompletedParti",
+      "mainText": "Every recorded test failure. Open one to see the evidence, the AI assessment, its history, and the actions available to you.Search failuresClassificationAny classificationNot classifiedGenuine Functional DefectFlaky / Un",
       "lorem": false,
       "namelessLinks": 0,
       "namelessButtons": 0
@@ -79,7 +79,7 @@
       ],
       "horizontalOverflow": false,
       "overflowBy": 0,
-      "mainText": "IngestedNot classifiedNot reviewedRun run-01-genuine-defect.xml · Test PaymentGatewayConnectivityTest · Failed 11d agoRefreshWhat failedExceptionjava.net.ConnectExceptionSeverityNot assignedAnalysis statusNot AnalyzedFai",
+      "mainText": "IngestedNot classifiedNot reviewedRun run-01-genuine-defect.xml · Test PaymentGatewayConnectivityTest · Failed 14d agoRefreshWhat failedExceptionjava.net.ConnectExceptionSeverityNot assignedAnalysis statusNot AnalyzedFai",
       "lorem": false,
       "namelessLinks": 0,
       "namelessButtons": 0

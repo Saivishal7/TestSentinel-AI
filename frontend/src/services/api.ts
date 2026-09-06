@@ -214,8 +214,21 @@ export function getTestCaseFlakiness(
 /* Failures                                                            */
 /* ------------------------------------------------------------------ */
 
+/**
+ * The documented failure filter set (docs/10 section 16.1, docs/11 section
+ * 18). Phase 13 completed the backend side of this list; every key below is
+ * one the API actually applies, so nothing here is accepted and ignored.
+ */
 export interface FailureFilters extends PageParams {
+  classification?: string;
   analysis_status?: string;
+  review_status?: string;
+  jira_status?: string;
+  confidence_min?: number;
+  confidence_max?: number;
+  flakiness_level?: string;
+  failure_signature_id?: string;
+  cluster_id?: string;
   test_case_id?: string;
   test_run_id?: string;
   suite_id?: string;

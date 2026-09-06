@@ -53,6 +53,17 @@ from app.services.quarantine import QuarantineReviewService
 
 logger = get_logger(__name__)
 
+#: How many skipped records are named in the persisted summary, and how long
+#: each line may be.
+#:
+#: DERIVED: docs/09_INGESTION_AND_PARSING.md section 27 requires the user to
+#: be told exactly what was skipped, but names no bound. These keep an
+#: adversarial report - thousands of unparseable records, each with a long
+#: message - from turning a diagnostic note into bulk storage. The full count
+#: is always reported, so nothing is hidden by the cap.
+MAX_PERSISTED_ISSUES = 20
+MAX_PERSISTED_ISSUE_CHARS = 300
+
 
 @dataclass(slots=True)
 class IngestionResult:
@@ -128,6 +139,13 @@ class IngestionService:
         # Failures exist but nothing has analysed them yet. Saying so plainly
         # is what stops the UI implying triage has happened.
         run.analysis_status = AnalysisStatus.NOT_ANALYZED
+        # A run marked PARTIALLY_COMPLETED has to be able to say why. The
+        # issues were previously returned in the ingestion response and then
+        # discarded, so anyone opening the run later saw the status with no
+        # explanation. Recorded here as ordinary text, from the same list the
+        # response reports (docs/09 section 27).
+        if partially:
+            run.ingestion_error = _issue_summary(normalized)
         self._session.flush()
 
         # The executions this run added change the pass/fail history of the
@@ -257,3 +275,25 @@ class IngestionService:
                     "external_run_id": normalized.external_run_id,
                 },
             )
+
+
+def _issue_summary(normalized: NormalizedTestRun) -> str:
+    """A bounded, human-readable note of what could not be parsed.
+
+    The text comes from an uploaded file, so it is treated the way every
+    other artifact-derived string is: stored as data, never interpreted, and
+    bounded in size (docs/16 sections 48, 49).
+    """
+    total = len(normalized.issues)
+    lines = [
+        f"{total} record{'' if total == 1 else 's'} in this report could not "
+        "be parsed and were skipped. The rest were ingested."
+    ]
+    for issue in normalized.issues[:MAX_PERSISTED_ISSUES]:
+        line = f"{issue.location}: {issue.reason}"
+        if len(line) > MAX_PERSISTED_ISSUE_CHARS:
+            line = line[: MAX_PERSISTED_ISSUE_CHARS - 1] + "…"
+        lines.append(line)
+    if total > MAX_PERSISTED_ISSUES:
+        lines.append(f"... and {total - MAX_PERSISTED_ISSUES} more.")
+    return "\n".join(lines)

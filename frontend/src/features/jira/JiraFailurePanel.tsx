@@ -101,6 +101,7 @@ export function JiraFailurePanel({
     <Card
       title="Jira defect"
       icon="jira"
+      accent="accent"
       subtitle="A draft is prepared here. Nothing reaches Jira without explicit human approval."
     >
       {isLoading ? (

@@ -121,6 +121,29 @@ describe('failure list data states', () => {
   });
 });
 
+describe('the classification column', () => {
+  it('shows the effective classification a failure carries', async () => {
+    mocked.listFailures.mockResolvedValue(
+      paginated([failure({ failure_type: 'TEST_SCRIPT_ISSUE' })]),
+    );
+
+    renderWithProviders(<FailuresPage />);
+
+    expect(await screen.findByText('Test-Script Issue')).toBeInTheDocument();
+  });
+
+  it('says a failure is not classified rather than guessing one', async () => {
+    mocked.listFailures.mockResolvedValue(
+      paginated([failure({ failure_type: 'UNCLASSIFIED' })]),
+    );
+
+    renderWithProviders(<FailuresPage />);
+
+    // Not blank, and not a default classification: the absence is the fact.
+    expect(await screen.findByText('Not classified')).toBeInTheDocument();
+  });
+});
+
 describe('failure list filtering', () => {
   it('sends only filters the backend accepts', async () => {
     const user = setupUser();
@@ -139,10 +162,76 @@ describe('failure list filtering', () => {
       );
     });
 
-    // `classification` is a documented filter the backend cannot answer today
-    // (nothing writes failure_type), so the UI must not offer it.
-    const sent = mocked.listFailures.mock.calls.at(-1)![0];
-    expect(sent).not.toHaveProperty('classification');
+    // An untouched control sends nothing, so a filter the user did not set
+    // never narrows the list behind their back.
+    const sent = mocked.listFailures.mock.calls.at(-1)![0]!;
+    expect(sent.classification).toBeUndefined();
+    expect(sent.review_status).toBeUndefined();
+    expect(sent.jira_status).toBeUndefined();
+  });
+
+  it('offers the classification filter now that the backend can answer it', async () => {
+    // Phase 11 asserted the opposite: nothing wrote failures.failure_type, so
+    // offering the control would have produced a list that was wrong rather
+    // than filtered. Phase 13 made the column a maintained cache of the
+    // effective classification, so the documented filter is now real.
+    const user = setupUser();
+    renderWithProviders(<FailuresPage />);
+
+    await screen.findByText('No failures recorded');
+    await user.selectOptions(
+      screen.getByLabelText(/^classification$/i),
+      'TEST_SCRIPT_ISSUE',
+    );
+
+    await waitFor(() => {
+      expect(mocked.listFailures).toHaveBeenLastCalledWith(
+        expect.objectContaining({ classification: 'TEST_SCRIPT_ISSUE' }),
+        expect.anything(),
+      );
+    });
+  });
+
+  it('offers the review and Jira status filters', async () => {
+    const user = setupUser();
+    renderWithProviders(<FailuresPage />);
+
+    await screen.findByText('No failures recorded');
+    await user.selectOptions(
+      screen.getByLabelText(/review status/i),
+      'NOT_REVIEWED',
+    );
+
+    await waitFor(() => {
+      expect(mocked.listFailures).toHaveBeenLastCalledWith(
+        expect.objectContaining({ review_status: 'NOT_REVIEWED' }),
+        expect.anything(),
+      );
+    });
+
+    await user.selectOptions(screen.getByLabelText(/jira status/i), 'NOT_DRAFTED');
+
+    await waitFor(() => {
+      expect(mocked.listFailures).toHaveBeenLastCalledWith(
+        expect.objectContaining({ jira_status: 'NOT_DRAFTED' }),
+        expect.anything(),
+      );
+    });
+  });
+
+  it('sends a confidence bound as a number, never as a string', async () => {
+    const user = setupUser();
+    renderWithProviders(<FailuresPage />);
+
+    await screen.findByText('No failures recorded');
+    await user.selectOptions(screen.getByLabelText(/minimum ai confidence/i), '80');
+
+    await waitFor(() => {
+      expect(mocked.listFailures).toHaveBeenLastCalledWith(
+        expect.objectContaining({ confidence_min: 80 }),
+        expect.anything(),
+      );
+    });
   });
 
   it('reads its initial filter state from the URL, so a filtered view is linkable', async () => {
