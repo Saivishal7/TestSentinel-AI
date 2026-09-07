@@ -1,13 +1,20 @@
 """Failure endpoints.
 
-Reads, plus the AI analysis writes. Review and Jira drafting remain absent
-rather than stubbed, because an endpoint that accepted the request and did
-nothing would be exactly the false completeness
-docs/16_CLAUDE_DEVELOPMENT_RULES.md section 9 forbids.
+Reads, plus the AI analysis writes. Recording a human review and drafting a
+Jira defect are also reached through a failure, but they live in their own
+route modules with the services that own them - see ``review.py`` and
+``jira.py``.
 
 Analysis is a write because it produces a new persisted AIAnalysis version -
 it never mutates the failure or its evidence
 (docs/10_API_SPECIFICATION.md sections 20, 24, 25).
+
+THE FILTER SET
+--------------
+Every filter docs/10 section 16.1 lists is applied by a real predicate.
+Phase 13 completed the set; Phase 14 added the guard that stops an
+unrepresentable value reaching the database as an apparent outage
+(``app.core.request_guard``).
 
 Reference: docs/10_API_SPECIFICATION.md sections 16, 17, 20, 24, 25
 """

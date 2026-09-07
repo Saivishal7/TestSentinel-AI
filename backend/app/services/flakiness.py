@@ -150,7 +150,7 @@ class FlakinessService:
         if existing is not None and _matches(existing, assessment):
             return existing
 
-        flakiness_repo.demote_current_result(self._session, test_case_id)
+        flakiness_repo.demote_current_result(self._session, existing)
         result = flakiness_repo.insert_result(
             self._session,
             test_case_id=test_case_id,

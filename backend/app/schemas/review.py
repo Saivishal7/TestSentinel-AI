@@ -46,7 +46,7 @@ from app.db.models.enums import (
     QuarantineReviewStatus,
     RecommendationType,
 )
-from app.schemas.common import ApiModel
+from app.schemas.common import ApiModel, RequestModel
 from app.schemas.patterns import SIMILARITY_DISCLAIMER
 from app.schemas.resources import TestCaseSummary
 from app.services.review import MAX_NOTES_LENGTH, MAX_REVIEWER_ID_LENGTH
@@ -65,7 +65,7 @@ NO_EXTERNAL_ACTION_NOTE = (
 # ---------------------------------------------------------------------------
 
 
-class HumanReviewRequest(ApiModel):
+class HumanReviewRequest(RequestModel):
     """A reviewer's decision about a failure (docs/10 section 27.1)."""
 
     decision: HumanReviewDecision = Field(
@@ -111,7 +111,7 @@ class HumanReviewRequest(ApiModel):
     )
 
 
-class HumanFeedbackRequest(ApiModel):
+class HumanFeedbackRequest(RequestModel):
     """Whether one AI analysis was judged correct (docs/10 section 28)."""
 
     feedback_type: HumanFeedbackType = Field(
@@ -149,7 +149,7 @@ class QuarantineDecision(str, enum.Enum):
     MARK_REVIEWED = "MARK_REVIEWED"
 
 
-class QuarantineDecisionRequest(ApiModel):
+class QuarantineDecisionRequest(RequestModel):
     """A decision about a quarantine recommendation (docs/10 section 35)."""
 
     decision: QuarantineDecision = Field(

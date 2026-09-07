@@ -195,14 +195,21 @@ def list_results_for_case(
     )
 
 
-def demote_current_result(session: Session, test_case_id: uuid.UUID) -> None:
-    """Clear the current flag, then flush.
+def demote_current_result(
+    session: Session, current: FlakinessResult | None
+) -> None:
+    """Clear the current flag on an already-loaded result, then flush.
 
     The flush is required, not tidiness: ``uq_flakiness_results_one_current_
     per_case`` is a partial unique index evaluated per statement, so the old
     row must stop being current before a new current row is inserted.
+
+    Takes the row rather than a test_case_id because its only caller has just
+    read it. Looking it up again cost one extra SELECT per test case on every
+    ingestion - 400 of them on a 400-test run - to fetch a row already in the
+    identity map. ``None`` means there was nothing current to demote, which is
+    the ordinary case the first time a test case is assessed.
     """
-    current = get_current_result(session, test_case_id)
     if current is None:
         return
     current.is_current = False

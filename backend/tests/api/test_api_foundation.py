@@ -89,6 +89,24 @@ class TestApplicationStartup:
             f"{API}/integrations/{{integration_id}}/test",
         } <= set(spec["paths"])
 
+    def test_the_published_description_does_not_understate_the_api(
+        self, client: TestClient
+    ) -> None:
+        """The description is served to every consumer, so it must be true.
+
+        It said "Foundation build: only health and readiness endpoints are
+        available" from Phase 1 until Phase 14 - by which point it was
+        rendered on /docs above forty-odd working endpoints. Prose in a
+        published artefact goes stale silently, so this pins the one property
+        that matters: it must not describe a smaller product than it exposes.
+        """
+        spec = client.get("/openapi.json").json()
+        description = spec["info"]["description"].lower()
+
+        assert len(spec["paths"]) > 10
+        for understatement in ("foundation build", "only health", "coming soon"):
+            assert understatement not in description, understatement
+
     def test_only_documented_endpoints_are_exposed(
         self, client: TestClient
     ) -> None:

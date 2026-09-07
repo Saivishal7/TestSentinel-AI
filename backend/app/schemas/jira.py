@@ -34,7 +34,7 @@ from app.db.models.enums import (
     IntegrationType,
     JiraDraftStatus,
 )
-from app.schemas.common import ApiModel
+from app.schemas.common import ApiModel, RequestModel
 from app.schemas.resources import TestCaseSummary
 from app.services.jira import (
     MAX_BODY_LENGTH,
@@ -55,7 +55,7 @@ DRAFT_NOTE = (
 # ---------------------------------------------------------------------------
 
 
-class JiraDraftEditRequest(ApiModel):
+class JiraDraftEditRequest(RequestModel):
     """Reviewer edits to the documented editable fields (docs/10 section 38).
 
     Only these fields may be changed. Provenance - the failure, execution,
@@ -74,7 +74,7 @@ class JiraDraftEditRequest(ApiModel):
     )
 
 
-class JiraApprovalRequest(ApiModel):
+class JiraApprovalRequest(RequestModel):
     """Explicit human approval to submit (docs/10 section 39)."""
 
     approved_by: str | None = Field(
@@ -88,7 +88,7 @@ class JiraApprovalRequest(ApiModel):
     )
 
 
-class JiraRejectionRequest(ApiModel):
+class JiraRejectionRequest(RequestModel):
     """A reviewer declining to raise this defect (docs/10 section 40)."""
 
     reason: str | None = Field(default=None, max_length=MAX_BODY_LENGTH)

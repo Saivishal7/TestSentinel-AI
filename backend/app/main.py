@@ -26,6 +26,7 @@ from app.api.v1.router import api_router
 from app.core.config import ConfigurationError, Settings, get_settings, validate_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging, get_logger
+from app.core.request_guard import RejectNulBytesMiddleware
 
 logger = get_logger(__name__)
 
@@ -82,7 +83,9 @@ def create_app() -> FastAPI:
         title=settings.app_name,
         description=(
             "AI-powered test failure triage and quality intelligence platform. "
-            "Foundation build: only health and readiness endpoints are available."
+            "Every classification is advisory until a human records a "
+            "decision, and no external action is reported as taken without "
+            "a confirmed response from the system that performed it."
         ),
         version="0.1.0",
         docs_url="/docs",
@@ -97,6 +100,9 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    # Input no endpoint can accept, refused once at the edge rather than
+    # reaching the database and being reported as an outage.
+    app.add_middleware(RejectNulBytesMiddleware)
 
     register_exception_handlers(app, debug=settings.debug)
 

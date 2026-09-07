@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import Generic, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 T = TypeVar("T")
 
@@ -35,6 +35,34 @@ class ApiModel(BaseModel):
     """
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class RequestModel(ApiModel):
+    """Base for schemas that carry a request body.
+
+    THE NUL BYTE
+    ------------
+    PostgreSQL text columns cannot hold U+0000, so a string containing one
+    reaches the driver and raises a DataError. Without this validator that
+    surfaced as 503 "the database is currently unavailable" - the API telling
+    a user the service was down when the only thing wrong was their input,
+    and logging a full stack trace for a client error every time.
+
+    Rejecting it here makes it what it always was: a 422 naming the field.
+    Nothing legitimate in a test report, a review note or a Jira draft
+    contains a NUL byte, and the alternative - silently stripping it - would
+    quietly alter text a reviewer typed.
+
+    This lives on the request base only. Responses are built from rows that
+    already came out of PostgreSQL, so they cannot contain one.
+    """
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _reject_nul_bytes(cls, value):
+        if isinstance(value, str) and chr(0) in value:
+            raise ValueError("must not contain a NUL (0x00) character")
+        return value
 
 
 class PaginationMeta(BaseModel):

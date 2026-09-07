@@ -45,6 +45,19 @@ def upload(client: TestClient, name: str):
     )
 
 
+def failure_named(client: TestClient, test_name: str) -> str:
+    """The id of the failure for one named test.
+
+    Selected by name rather than by list position. Failures written by one
+    ingestion share a created_at, so list order falls to the random-UUID
+    tie-breaker and any positional pick silently varies between runs.
+    """
+    rows = client.get(f"{API}/failures", params={"page_size": 100}).json()["data"]
+    matches = [r for r in rows if r["test_case"]["name"] == test_name]
+    assert matches, f"no failure recorded for {test_name}"
+    return matches[0]["id"]
+
+
 def analyse(session: Session, failure_id, classification="GENUINE_FUNCTIONAL_DEFECT"):
     """Run the real analysis service against a scripted provider."""
     from app.services.analysis import AIAnalysisService
@@ -87,7 +100,17 @@ class TestTheWholeChain:
             f"{API}/failures", params={"test_run_id": run_id, "page_size": 100}
         ).json()["data"]
         assert failures, "the fixture contains failing tests"
-        failure = failures[0]
+
+        # Chosen by name, never by position. Every failure from one ingestion
+        # shares a created_at - it is the transaction timestamp - so the list
+        # order falls to the random-UUID tie-breaker. Taking failures[0] made
+        # this walk follow a different record on different runs, and the
+        # fixture's two failures are deliberately not equivalent: one is a
+        # FAIL and one is an ERROR, which the flakiness engine treats
+        # differently by design.
+        by_test = {row["test_case"]["name"]: row for row in failures}
+        assert {"checkout_with_coupon", "payment_gateway_timeout"} <= set(by_test)
+        failure = by_test["checkout_with_coupon"]
         failure_id = failure["id"]
         assert failure["failure_type"] == "UNCLASSIFIED"
         assert failure["analysis_status"] == "NOT_ANALYZED"
@@ -112,7 +135,25 @@ class TestTheWholeChain:
         # One run gives too little history to call a test unstable, and the
         # engine says so with a documented level rather than guessing a score.
         assert flakiness["flakiness_level"] == "INSUFFICIENT_HISTORY"
-        assert flakiness["total_valid_executions"] >= 1
+        # A FAIL is a valid execution and is counted.
+        assert flakiness["total_valid_executions"] == 1
+        assert flakiness["failed_executions"] == 1
+
+        # The same endpoint, for the run's other failure, must answer
+        # differently: that one is an ERROR, and docs/08 section 12 excludes
+        # ERROR from the valid-execution set entirely. A test that errored
+        # did not demonstrate stability or instability, so counting it would
+        # put a number on something never measured.
+        error_failure = by_test["payment_gateway_timeout"]
+        error_detail = client.get(
+            f"{API}/failures/{error_failure['id']}"
+        ).json()["data"]
+        error_flakiness = client.get(
+            f"{API}/test-cases/{error_detail['test_case']['id']}/flakiness"
+        ).json()["data"]
+        assert error_flakiness["total_valid_executions"] == 0
+        assert error_flakiness["flakiness_level"] == "INSUFFICIENT_HISTORY"
+        assert error_flakiness["flakiness_score"] is None
 
         # -- 7. A signature was assigned ----------------------------------
         assert detail["failure_signature_id"] is not None
@@ -230,9 +271,7 @@ class TestTheWholeChain:
         response confirmed one.
         """
         upload(client, "junit_mixed.xml")
-        failure_id = client.get(f"{API}/failures", params={"page_size": 1}).json()[
-            "data"
-        ][0]["id"]
+        failure_id = failure_named(client, "checkout_with_coupon")
         analyse(session, failure_id)
 
         draft = client.post(f"{API}/failures/{failure_id}/jira-draft")
@@ -275,9 +314,7 @@ class TestTheWholeChain:
         is none here. It must say so rather than return an empty analysis.
         """
         upload(client, "junit_mixed.xml")
-        failure_id = client.get(f"{API}/failures", params={"page_size": 1}).json()[
-            "data"
-        ][0]["id"]
+        failure_id = failure_named(client, "checkout_with_coupon")
 
         response = client.post(f"{API}/failures/{failure_id}/analyze")
 
