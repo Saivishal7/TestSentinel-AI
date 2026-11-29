@@ -90,6 +90,63 @@ OUTPUT_SCHEMA_DESCRIPTION = """{
 }"""
 
 
+def _closed_object(properties: dict) -> dict:
+    """An object schema that admits exactly these keys, all required."""
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": list(properties),
+        "additionalProperties": False,
+    }
+
+
+#: The same contract as OUTPUT_SCHEMA_DESCRIPTION, as JSON Schema, for
+#: providers that can constrain generation to a schema.
+#:
+#: Built from the same enums the validator checks, so the two cannot drift.
+#: ``additionalProperties: false`` everywhere means a model constrained by
+#: this schema cannot even emit a confidence field - the application derives
+#: confidence (docs/07 section 27.3).
+#:
+#: This is a generation constraint, not a substitute for validation.
+#: Evidence ids are plain strings here on purpose: whether a cited id was
+#: actually supplied to this analysis can only be checked by the
+#: application, and parse_model_output still does so for every response.
+OUTPUT_JSON_SCHEMA: dict = _closed_object(
+    {
+        "classification": {
+            "type": "string",
+            "enum": sorted(ALLOWED_CLASSIFICATIONS),
+        },
+        "summary": {"type": "string"},
+        "explanation": {"type": "string"},
+        "recommended_action": {
+            "type": "string",
+            "enum": sorted(ALLOWED_RECOMMENDATIONS),
+        },
+        "supporting_evidence": {
+            "type": "array",
+            "items": _closed_object(
+                {"evidence_id": {"type": "string"}, "reason": {"type": "string"}}
+            ),
+        },
+        "missing_evidence": {
+            "type": "array",
+            "items": _closed_object(
+                {"kind": {"type": "string"}, "reason": {"type": "string"}}
+            ),
+        },
+        "contradictions": {
+            "type": "array",
+            "items": _closed_object({"description": {"type": "string"}}),
+        },
+        "historical_context_summary": {
+            "anyOf": [{"type": "string"}, {"type": "null"}]
+        },
+    }
+)
+
+
 def _require_text(payload: dict, key: str, limit: int) -> str:
     value = payload.get(key)
     if not isinstance(value, str) or not value.strip():

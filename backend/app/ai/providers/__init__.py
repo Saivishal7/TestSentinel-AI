@@ -17,11 +17,19 @@ from __future__ import annotations
 from app.ai.errors import AINotConfiguredError
 from app.ai.providers.anthropic_provider import AnthropicProvider
 from app.ai.providers.base import AIProvider
+from app.ai.providers.gemini_provider import GeminiProvider
 from app.ai.providers.openai_provider import OpenAIProvider
 from app.core.config import Settings
 
 #: Provider identifiers accepted in AI_PROVIDER.
-SUPPORTED_PROVIDERS = ("anthropic", "openai")
+#:
+#: docs/07 section 6 names Claude and OpenAI as the initial direction and
+#: allows further providers through the same abstraction; gemini is one.
+#: This tuple and the AI_PROVIDER validator in app.core.config must agree, and
+#: a test asserts that they do - a value accepted by one and refused by the
+#: other would mean either a provider nobody can select or a startup that
+#: succeeds and then fails at the first analysis.
+SUPPORTED_PROVIDERS = ("anthropic", "openai", "gemini")
 
 
 def get_provider(settings: Settings) -> AIProvider:
@@ -52,6 +60,13 @@ def get_provider(settings: Settings) -> AIProvider:
             model=settings.ai_model,
         )
 
+    if provider == "gemini":
+        key = settings.gemini_api_key
+        return GeminiProvider(
+            api_key=key.get_secret_value() if key else "",
+            model=settings.ai_model,
+        )
+
     raise AINotConfiguredError(
         f"AI_PROVIDER is set to an unsupported value: {provider!r}.",
         detail=f"supported: {', '.join(SUPPORTED_PROVIDERS)}",
@@ -74,6 +89,7 @@ def is_configured(settings: Settings) -> bool:
 __all__ = [
     "AIProvider",
     "AnthropicProvider",
+    "GeminiProvider",
     "OpenAIProvider",
     "SUPPORTED_PROVIDERS",
     "get_provider",

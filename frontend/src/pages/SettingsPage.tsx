@@ -128,18 +128,26 @@ export function SettingsPage() {
           <Card title="Dependencies" icon="integrations">
             <ul className="stack stack--tight">
               {Object.entries(readiness.dependencies).map(([name, dependency]) => (
-                <li key={name} className="row row--between">
-                  <span className="row row--tight">
-                    <span>{humanize(name)}</span>
-                    {dependency.required ? (
-                      <span className="faint text-xs">required</span>
-                    ) : (
-                      <span className="faint text-xs">optional</span>
-                    )}
+                <li key={name} className="stack stack--tight">
+                  <span className="row row--between">
+                    <span className="row row--tight">
+                      <span>{humanize(name)}</span>
+                      {dependency.required ? (
+                        <span className="faint text-xs">required</span>
+                      ) : (
+                        <span className="faint text-xs">optional</span>
+                      )}
+                    </span>
+                    <Badge tone={dependencyTone(dependency)} size="sm">
+                      {dependencyLabel(dependency)}
+                    </Badge>
                   </span>
-                  <Badge tone={dependencyTone(dependency)} size="sm">
-                    {dependencyLabel(dependency)}
-                  </Badge>
+                  {/* The backend's own explanation: which variable is missing,
+                      or what happened the last time the provider was called.
+                      Never a secret value. */}
+                  {dependency.detail ? (
+                    <span className="text-sm muted">{dependency.detail}</span>
+                  ) : null}
                 </li>
               ))}
             </ul>

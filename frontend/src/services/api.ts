@@ -523,12 +523,22 @@ export function rejectJiraDraft(
  * bypass it, and a rejected promise always means no confirmed issue
  * (docs/12 sections 27, 43).
  */
+/**
+ * Submit an approved draft.
+ *
+ * `confirmNoExistingIssue` is only meaningful after an attempt whose outcome
+ * Jira never confirmed: it records that the reviewer checked Jira and found no
+ * issue. The backend refuses such a retry without it.
+ */
 export function submitJiraDraft(
   draftId: string,
+  options: { confirmNoExistingIssue?: boolean } = {},
 ): Promise<DataResponse<JiraSubmissionResponse>> {
-  return apiClient.post(`${V1}/jira-drafts/${draftId}/submit`, undefined, {
-    timeoutMs: LONG_TIMEOUT_MS,
-  });
+  return apiClient.post(
+    `${V1}/jira-drafts/${draftId}/submit`,
+    options.confirmNoExistingIssue ? { confirm_no_existing_issue: true } : undefined,
+    { timeoutMs: LONG_TIMEOUT_MS },
+  );
 }
 
 export function getJiraIssue(

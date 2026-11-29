@@ -73,6 +73,26 @@ def stub(monkeypatch, *, response=None, raises=None, capture=None):
     monkeypatch.setattr(httpx, "request", _request)
 
 
+def stub_by_method(monkeypatch, *, project=None, post_response=None, post_raises=None, capture=None):
+    """GET answers with the project; POST answers or raises as told."""
+    project = project if project is not None else {
+        "key": "PROJ",
+        "name": "Payments",
+        "issueTypes": [{"name": "Bug"}, {"name": "Task"}],
+    }
+
+    def _request(method, url, **kwargs):
+        if capture is not None:
+            capture.append({"method": method, "url": url, **kwargs})
+        if method == "GET":
+            return json_response(200, project)
+        if post_raises is not None:
+            raise post_raises
+        return post_response
+
+    monkeypatch.setattr(httpx, "request", _request)
+
+
 def json_response(status_code: int, payload: dict | None = None, **kwargs):
     return httpx.Response(
         status_code=status_code,
@@ -124,8 +144,8 @@ class TestCreateIssueSuccess:
         )
         client().create_issue(REQUEST)
 
-        assert calls[0]["method"] == "POST"
-        assert calls[0]["url"] == f"{BASE_URL}/rest/api/3/issue"
+        assert calls[-1]["method"] == "POST"
+        assert calls[-1]["url"] == f"{BASE_URL}/rest/api/3/issue"
 
     def test_payload_carries_project_type_and_summary(self, monkeypatch) -> None:
         calls: list = []
@@ -136,7 +156,7 @@ class TestCreateIssueSuccess:
         )
         client().create_issue(REQUEST)
 
-        fields = calls[0]["json"]["fields"]
+        fields = calls[-1]["json"]["fields"]
         assert fields["project"] == {"key": "PROJ"}
         assert fields["issuetype"] == {"name": "Bug"}
         assert fields["summary"] == REQUEST.summary
@@ -150,7 +170,7 @@ class TestCreateIssueSuccess:
         )
         client().create_issue(REQUEST)
 
-        document = calls[0]["json"]["fields"]["description"]
+        document = calls[-1]["json"]["fields"]["description"]
         assert document["type"] == "doc"
         rendered = json.dumps(document)
         assert "Observed Behavior" in rendered
@@ -291,11 +311,49 @@ class TestTransportFailures:
 
     def test_timeout_outcome_is_indeterminate(self, monkeypatch) -> None:
         """The one case that must not be rounded either way."""
-        stub(monkeypatch, raises=httpx.ReadTimeout("timed out"))
+        stub_by_method(monkeypatch, post_raises=httpx.ReadTimeout("timed out"))
         with pytest.raises(JiraTimeoutError) as caught:
             client().create_issue(REQUEST)
         assert caught.value.indeterminate is True
         assert "unknown" in caught.value.message.lower()
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            httpx.ReadError("connection reset"),
+            httpx.RemoteProtocolError("server disconnected"),
+            httpx.WriteTimeout("write stalled"),
+        ],
+    )
+    def test_a_failure_after_the_create_was_sent_is_indeterminate(
+        self, monkeypatch, error
+    ) -> None:
+        """Was: retryable JIRA_UNAVAILABLE - a blind retry could duplicate.
+
+        Only a failure to connect proves nothing reached Jira. Anything that
+        breaks after the request left may have created the issue.
+        """
+        stub_by_method(monkeypatch, post_raises=error)
+        with pytest.raises(JiraTimeoutError) as caught:
+            client().create_issue(REQUEST)
+        assert caught.value.indeterminate is True
+
+    def test_a_connect_timeout_is_safe_to_retry(self, monkeypatch) -> None:
+        """No connection, no request: definitely not created."""
+        stub_by_method(monkeypatch, post_raises=httpx.ConnectTimeout("no route"))
+        with pytest.raises(JiraUnavailableError) as caught:
+            client().create_issue(REQUEST)
+        assert caught.value.indeterminate is False
+
+    def test_a_preflight_timeout_creates_nothing_and_is_not_indeterminate(
+        self, monkeypatch
+    ) -> None:
+        """The validation read changes nothing in Jira."""
+        calls: list = []
+        stub(monkeypatch, raises=httpx.ReadTimeout("slow"), capture=calls)
+        with pytest.raises(JiraUnavailableError):
+            client().create_issue(REQUEST)
+        assert [call["method"] for call in calls] == ["GET"]
 
     def test_only_the_timeout_is_indeterminate(self) -> None:
         for error in (
@@ -422,3 +480,97 @@ class TestSecretProtection:
         with pytest.raises(JiraInvalidRequestError) as caught:
             client().create_issue(REQUEST)
         assert len(caught.value.detail) <= MAX_DETAIL_CHARS
+
+
+# ---------------------------------------------------------------------------
+# Issue type validation (docs/12 sections 10, 11, 28, 38)
+# ---------------------------------------------------------------------------
+
+
+class TestIssueTypeValidation:
+    def test_connection_test_fails_when_the_issue_type_is_missing(
+        self, monkeypatch
+    ) -> None:
+        """Was: CONNECTED even though every submission would be refused."""
+        stub(
+            monkeypatch,
+            response=json_response(
+                200,
+                {"key": "PROJ", "name": "Payments", "issueTypes": [{"name": "Task"}]},
+            ),
+        )
+        result = client().verify_connection()
+
+        assert result.verified is False
+        assert result.error_code == "JIRA_ISSUE_TYPE_UNAVAILABLE"
+        assert "JIRA_ISSUE_TYPE" in result.error_message
+        assert "Task" in result.error_message
+
+    def test_connection_test_passes_with_a_matching_issue_type(
+        self, monkeypatch
+    ) -> None:
+        stub(
+            monkeypatch,
+            response=json_response(
+                200, {"key": "PROJ", "issueTypes": [{"name": "bug"}, {"name": "Task"}]}
+            ),
+        )
+        result = client().verify_connection()
+
+        assert result.verified is True
+        assert result.details["issue_type"] == "Bug"
+
+    def test_an_unavailable_issue_type_blocks_creation_before_anything_is_sent(
+        self, monkeypatch
+    ) -> None:
+        from app.jira.errors import JiraIssueTypeUnavailableError
+
+        calls: list = []
+        stub_by_method(
+            monkeypatch,
+            project={"key": "PROJ", "issueTypes": [{"name": "Story"}]},
+            capture=calls,
+        )
+        with pytest.raises(JiraIssueTypeUnavailableError) as caught:
+            client().create_issue(REQUEST)
+
+        assert caught.value.retryable is False
+        assert [call["method"] for call in calls] == ["GET"]
+
+    def test_creation_proceeds_with_a_valid_issue_type(self, monkeypatch) -> None:
+        calls: list = []
+        stub_by_method(
+            monkeypatch,
+            post_response=json_response(201, {"id": "1", "key": "PROJ-9"}),
+            capture=calls,
+        )
+        created = client().create_issue(REQUEST)
+
+        assert created.key == "PROJ-9"
+        assert [call["method"] for call in calls] == ["GET", "POST"]
+
+    def test_a_project_that_does_not_exist_is_reported_before_creation(
+        self, monkeypatch
+    ) -> None:
+        calls: list = []
+        stub(monkeypatch, response=json_response(404, {"errorMessages": ["No project"]}), capture=calls)
+        with pytest.raises(JiraResourceNotFoundError):
+            client().create_issue(REQUEST)
+        assert [call["method"] for call in calls] == ["GET"]
+
+
+class TestBaseUrlValidation:
+    @pytest.mark.parametrize(
+        "url",
+        ["example.atlassian.net", "ftp://example.atlassian.net", "https://x.atlassian.net/rest/api/3"],
+    )
+    def test_an_invalid_base_url_is_not_configuration(self, url) -> None:
+        settings = _settings(jira_base_url=url)
+        assert settings.jira_configured is False
+        assert "JIRA_BASE_URL" in settings.jira_configuration_gap()
+
+    def test_missing_settings_are_named_without_values(self) -> None:
+        settings = _settings(jira_api_token=None, jira_user_email=None)
+        gap = settings.jira_configuration_gap()
+        assert "JIRA_API_TOKEN" in gap and "JIRA_USER_EMAIL" in gap
+        assert TOKEN not in gap

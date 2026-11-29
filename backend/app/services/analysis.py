@@ -51,7 +51,7 @@ from app.ai.errors import (
 )
 from app.ai.prompts import PROMPT_VERSION, SYSTEM_PROMPT, build_user_content
 from app.ai.providers import AIProvider, get_provider
-from app.ai.schema import parse_model_output
+from app.ai.schema import OUTPUT_JSON_SCHEMA, parse_model_output
 from app.core.config import get_settings
 from app.core.errors import NotFoundError
 from app.core.logging import get_logger
@@ -250,6 +250,7 @@ class AIAnalysisService:
             user_content=build_user_content(context),
             max_output_tokens=self._settings.ai_max_output_tokens,
             timeout_seconds=self._settings.ai_request_timeout_seconds,
+            response_schema=OUTPUT_JSON_SCHEMA,
         )
         response = provider.complete(request)
         findings = parse_model_output(response.text, context)

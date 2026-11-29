@@ -97,6 +97,16 @@ class JiraInvalidRequestError(JiraError):
     code = "JIRA_INVALID_REQUEST"
 
 
+class JiraIssueTypeUnavailableError(JiraError):
+    """The configured issue type does not exist in the configured project.
+
+    Detected before any issue is created. The product never falls back to an
+    arbitrary issue type (docs/12 section 38): the configuration must change.
+    """
+
+    code = "JIRA_ISSUE_TYPE_UNAVAILABLE"
+
+
 class JiraInvalidResponseError(JiraError):
     """Jira replied with something that could not be trusted.
 
@@ -164,6 +174,7 @@ __all__ = [
     "JiraError",
     "JiraInvalidRequestError",
     "JiraInvalidResponseError",
+    "JiraIssueTypeUnavailableError",
     "JiraNotConfiguredError",
     "JiraPermissionError",
     "JiraRateLimitedError",

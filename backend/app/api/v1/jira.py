@@ -59,6 +59,7 @@ from app.schemas.jira import (
     JiraDraftListItem,
     JiraIssueResponse,
     JiraRejectionRequest,
+    JiraSubmitRequest,
     JiraSubmissionResponse,
 )
 from app.services.jira import (
@@ -66,6 +67,7 @@ from app.services.jira import (
     EDITABLE_STATES,
     SUBMITTABLE_STATES,
     JiraDraftService,
+    submission_outcome_unconfirmed,
 )
 
 router = APIRouter(tags=["jira"])
@@ -252,14 +254,23 @@ def reject_jira_draft(
     summary="Submit an approved draft to Jira",
     responses={
         404: {"description": "The draft does not exist."},
-        409: {"description": "The draft is not approved, or a submit is running."},
+        409: {
+            "description": (
+                "The draft is not approved, a submit is running, it is demo "
+                "data, or an earlier attempt's outcome is unconfirmed."
+            )
+        },
         422: {"description": "The draft is missing fields Jira requires."},
         502: {"description": "Jira refused the request."},
         503: {"description": "Jira is not configured or is unavailable."},
         504: {"description": "Jira did not respond; the outcome is unknown."},
     },
 )
-def submit_jira_draft(draft_id: uuid.UUID, session: DbSession):
+def submit_jira_draft(
+    draft_id: uuid.UUID,
+    session: DbSession,
+    payload: JiraSubmitRequest | None = None,
+):
     """Create the Jira issue, after verifying approval server-side.
 
     The backend re-reads the stored draft and refuses unless its persisted
@@ -272,7 +283,13 @@ def submit_jira_draft(draft_id: uuid.UUID, session: DbSession):
     service = JiraDraftService(session)
 
     try:
-        outcome = service.submit_draft(draft_id)
+        outcome = service.submit_draft(
+            draft_id,
+            confirm_no_existing_issue=bool(
+                payload and payload.confirm_no_existing_issue
+            ),
+            confirmed_by=payload.confirmed_by if payload else None,
+        )
     except JiraNotConfiguredError as exc:
         # Nothing was sent, so there is no failure state to record.
         raise _as_app_error(exc, http_status.HTTP_503_SERVICE_UNAVAILABLE) from exc
@@ -391,6 +408,7 @@ def _serialize_draft(draft: JiraDraft) -> dict:
         "can_submit": (
             draft.status in SUBMITTABLE_STATES and draft.approved_at is not None
         ),
+        "outcome_unconfirmed": submission_outcome_unconfirmed(draft),
         "is_retryable": _is_retryable(draft),
         "editable_fields": (
             sorted(EDITABLE_FIELDS) if draft.status in EDITABLE_STATES else []

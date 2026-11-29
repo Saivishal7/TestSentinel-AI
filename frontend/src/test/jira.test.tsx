@@ -522,6 +522,111 @@ describe('submission', () => {
     ).toBeInTheDocument();
   });
 
+  it('after a reload, an unconfirmed outcome is shown as unknown, not as a plain failure', async () => {
+    // Was: the stored timeout rendered as "Jira submission failed" with a
+    // one-click retry - exactly the blind retry that duplicates a defect.
+    mocked.getJiraDraft.mockResolvedValue(
+      wrap(
+        jiraDraft({
+          status: 'FAILED_SUBMISSION',
+          approved_at: '2026-08-20T12:30:00Z',
+          approved_by: 'qa.lead',
+          can_submit: true,
+          is_retryable: true,
+          outcome_unconfirmed: true,
+          submission_error:
+            'JIRA_SUBMISSION_INDETERMINATE: Jira did not respond in time.',
+        }),
+      ),
+    );
+
+    renderDraft();
+
+    await screen.findAllByText(/did not confirm the outcome/i);
+    expect(screen.queryByText('Jira submission failed')).not.toBeInTheDocument();
+    const retry = within(outcomeBanner()).getByRole('button', {
+      name: /retry submission/i,
+    });
+    expect(retry).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^submit to jira$/i })).toBeDisabled();
+  });
+
+  it('sends the retry only after the reviewer confirms they checked Jira', async () => {
+    const user = setupUser();
+    mocked.getJiraDraft.mockResolvedValue(
+      wrap(
+        jiraDraft({
+          status: 'FAILED_SUBMISSION',
+          approved_at: '2026-08-20T12:30:00Z',
+          approved_by: 'qa.lead',
+          can_submit: true,
+          is_retryable: true,
+          outcome_unconfirmed: true,
+          submission_error:
+            'JIRA_SUBMISSION_INDETERMINATE: Jira did not respond in time.',
+        }),
+      ),
+    );
+    mocked.submitJiraDraft.mockResolvedValue(
+      wrap({
+        jira_issue_key: 'QA-77',
+        jira_issue_id: '10077',
+        jira_url_reference: 'https://example.atlassian.net/browse/QA-77',
+        status: 'SUBMITTED',
+        jira_draft_id: 'draft-1',
+        failure_id: 'fail-1',
+        already_submitted: false,
+      }),
+    );
+
+    renderDraft();
+
+    await screen.findAllByText(/did not confirm the outcome/i);
+    await user.click(
+      screen.getByRole('checkbox', { name: /no issue was created by the earlier attempt/i }),
+    );
+    await user.click(
+      within(outcomeBanner()).getByRole('button', { name: /retry submission/i }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: /submit to jira/i }));
+
+    await waitFor(() =>
+      expect(mocked.submitJiraDraft).toHaveBeenCalledWith('draft-1', {
+        confirmNoExistingIssue: true,
+      }),
+    );
+    expect((await screen.findAllByText('Jira issue created')).length).toBeGreaterThan(0);
+  });
+
+  it('a first submission never claims to have checked Jira', async () => {
+    const user = setupUser();
+    mocked.getJiraDraft.mockResolvedValue(wrap(approved()));
+    mocked.submitJiraDraft.mockResolvedValue(
+      wrap({
+        jira_issue_key: 'QA-1',
+        jira_issue_id: '1',
+        jira_url_reference: 'https://example.atlassian.net/browse/QA-1',
+        status: 'SUBMITTED',
+        jira_draft_id: 'draft-1',
+        failure_id: 'fail-1',
+        already_submitted: false,
+      }),
+    );
+
+    renderDraft();
+
+    await user.click(await screen.findByRole('button', { name: /submit to jira/i }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: /submit to jira/i }));
+
+    await waitFor(() =>
+      expect(mocked.submitJiraDraft).toHaveBeenCalledWith('draft-1', {
+        confirmNoExistingIssue: false,
+      }),
+    );
+  });
+
   it('shows a submitted draft with its confirmed key and link', async () => {
     mocked.getJiraDraft.mockResolvedValue(
       wrap(

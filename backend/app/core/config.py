@@ -103,16 +103,29 @@ class Settings(BaseSettings):
     backend_port: int = 8000
     cors_allowed_origins: str = "http://localhost:5173"
 
-    # -- AI provider (optional; no integration implemented yet) -----------
+    # -- AI provider (optional) ---------------------------------------------
     ai_provider: str | None = None
     ai_model: str | None = None
+    # Every provider key is a SecretStr: it is excluded from repr and from
+    # model_dump, and is registered for log redaction in secret_values below.
     anthropic_api_key: SecretStr | None = None
     openai_api_key: SecretStr | None = None
+    gemini_api_key: SecretStr | None = None
     # An external call must never block indefinitely, and must produce an
     # explicit failure state when it exceeds its budget
     # (docs/14_DEPLOYMENT_AND_CONFIGURATION.md sections 38, 39).
-    ai_request_timeout_seconds: float = Field(default=60.0, gt=0, le=600)
-    ai_max_output_tokens: int = Field(default=4096, ge=256, le=32000)
+    #
+    # 90 seconds: a model that reasons before answering can legitimately take
+    # longer than a minute on a failure with rich evidence. It stays below
+    # the frontend's 120-second wait for this request, so the backend always
+    # records the outcome before the browser gives up on it.
+    ai_request_timeout_seconds: float = Field(default=90.0, gt=0, le=600)
+    # The ceiling on everything the model generates for one analysis. Current
+    # Claude models think before answering and that thinking is counted
+    # against this same limit, so it must cover reasoning plus the JSON
+    # answer; 4096 truncated real responses mid-document. 16000 is the
+    # documented ceiling for a non-streaming request.
+    ai_max_output_tokens: int = Field(default=16000, ge=256, le=32000)
     # Bounds on how much of a failure's history reaches the model. Context is
     # controlled rather than maximal (docs/07_AI_ARCHITECTURE.md section 64).
     ai_max_evidence_items: int = Field(default=12, ge=1, le=100)
@@ -152,8 +165,14 @@ class Settings(BaseSettings):
         if value is None or not value.strip():
             return None
         normalized = value.strip().lower()
-        if normalized not in {"anthropic", "openai"}:
-            raise ValueError("AI_PROVIDER must be 'anthropic' or 'openai' when set")
+        # Kept in step with SUPPORTED_PROVIDERS in app.ai.providers, which a
+        # test asserts. Not imported from there: config must not depend on the
+        # AI package, which imports config.
+        if normalized not in {"anthropic", "openai", "gemini"}:
+            raise ValueError(
+                "AI_PROVIDER must be one of 'anthropic', 'openai' or "
+                "'gemini' when set"
+            )
         return normalized
 
     @field_validator(
@@ -189,13 +208,63 @@ class Settings(BaseSettings):
         This reports configuration presence. It is NOT a connectivity check
         and must never be presented as a verified connection.
         """
-        if self.ai_provider is None or self.ai_model is None:
-            return False
-        if self.ai_provider == "anthropic":
-            return self.anthropic_api_key is not None
-        if self.ai_provider == "openai":
-            return self.openai_api_key is not None
-        return False
+        # Derived from the same check that explains a gap, so the status
+        # and its explanation can never disagree. A key that is present but
+        # blank ("ANTHROPIC_API_KEY=" copied from .env.example) is a missing
+        # key: the provider refuses to start with it, so readiness must not
+        # report it as configured.
+        return self.ai_configuration_gap() is None
+
+    def ai_configuration_gap(self) -> str | None:
+        """What is missing for AI to count as configured, in operator terms.
+
+        None when :attr:`ai_configured` is true. Names variables only, never
+        a value, so it is safe to show in status responses
+        (docs/14 sections 10, 70).
+        """
+        if self.ai_provider is None:
+            return (
+                "AI_PROVIDER is not set. Set it to anthropic, openai or "
+                "gemini, together with that provider's API key."
+            )
+        key_variable = {
+            "anthropic": "ANTHROPIC_API_KEY",
+            "openai": "OPENAI_API_KEY",
+            "gemini": "GEMINI_API_KEY",
+        }[self.ai_provider]
+        key = getattr(self, key_variable.lower())
+        if key is None or not key.get_secret_value().strip():
+            return (
+                f"AI_PROVIDER is {self.ai_provider} but {key_variable} is not "
+                "set."
+            )
+        if self.ai_model is None:
+            return "AI_MODEL is not set."
+        return None
+
+    def jira_configuration_gap(self) -> str | None:
+        """What is missing or invalid for Jira, naming variables only.
+
+        None when :attr:`jira_configured` is true. The token and email are
+        reported as present or absent, never echoed.
+        """
+        required = {
+            "JIRA_BASE_URL": self.jira_base_url,
+            "JIRA_PROJECT_KEY": self.jira_project_key,
+            "JIRA_USER_EMAIL": self.jira_user_email,
+            "JIRA_API_TOKEN": (
+                self.jira_api_token.get_secret_value().strip() or None
+                if self.jira_api_token is not None
+                else None
+            ),
+        }
+        missing = [name for name, value in required.items() if value is None]
+        if missing:
+            return "Not set: " + ", ".join(missing) + "."
+        problem = _jira_url_problem(self.jira_base_url)
+        if problem:
+            return problem
+        return None
 
     @property
     def jira_configured(self) -> bool:
@@ -206,12 +275,11 @@ class Settings(BaseSettings):
         successful check may report it as connected
         (docs/12_JIRA INTEGRATION.md section 6).
         """
-        return (
-            self.jira_base_url is not None
-            and self.jira_project_key is not None
-            and self.jira_user_email is not None
-            and self.jira_api_token is not None
-        )
+        # An invalid base URL counts as not configured: a request to it
+        # could only fail, and that failure would otherwise be reported as
+        # "Jira could not be reached", which sends the operator looking for
+        # an outage instead of a typo (docs/13 section 50, "Invalid URL").
+        return self.jira_configuration_gap() is None
 
     def secret_values(self) -> list[str]:
         """Concrete secret strings, for log redaction."""
@@ -219,6 +287,7 @@ class Settings(BaseSettings):
         for candidate in (
             self.anthropic_api_key,
             self.openai_api_key,
+            self.gemini_api_key,
             self.jira_api_token,
         ):
             if candidate is not None:
@@ -229,6 +298,30 @@ class Settings(BaseSettings):
         if self.database_url:
             secrets.append(self.database_url)
         return secrets
+
+
+def _jira_url_problem(url: str | None) -> str | None:
+    """Why a Jira base URL cannot be used, or None if it can.
+
+    Only the shape is checked - an absolute http(s) URL with a host. Whether
+    anything answers there is for the connection test to establish.
+    """
+    from urllib.parse import urlsplit
+
+    if url is None:
+        return None
+    parts = urlsplit(url)
+    if parts.scheme not in {"http", "https"} or not parts.netloc:
+        return (
+            "JIRA_BASE_URL must be an absolute URL such as "
+            "https://your-domain.atlassian.net."
+        )
+    if parts.path.rstrip("/") not in {"", "/"} and "/rest/" in parts.path:
+        return (
+            "JIRA_BASE_URL must be the site address only (for example "
+            "https://your-domain.atlassian.net), without a /rest/ API path."
+        )
+    return None
 
 
 def validate_settings(settings: Settings) -> None:

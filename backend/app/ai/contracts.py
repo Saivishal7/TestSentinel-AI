@@ -288,3 +288,11 @@ class ProviderRequest:
     user_content: str
     max_output_tokens: int
     timeout_seconds: float
+    #: JSON Schema the response must conform to, for providers that can
+    #: constrain their output to one. It removes malformed JSON as a failure
+    #: mode; it does NOT replace validation - ``schema.parse_model_output``
+    #: still checks every field, every evidence citation and every enum,
+    #: because the application never trusts provider output as state
+    #: (docs/07 section 43; docs/16 section 18). Adapters that cannot apply
+    #: a schema ignore it.
+    response_schema: dict | None = None

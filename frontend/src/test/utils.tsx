@@ -427,6 +427,7 @@ export function jiraDraft(overrides: Partial<JiraDraftDetail> = {}): JiraDraftDe
     jira_issue: null,
     submission_error: null,
     can_submit: false,
+    outcome_unconfirmed: false,
     is_retryable: null,
     editable_fields: [
       'title',

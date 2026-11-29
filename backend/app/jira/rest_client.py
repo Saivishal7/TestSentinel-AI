@@ -54,6 +54,7 @@ from app.jira.errors import (
     JiraError,
     JiraInvalidRequestError,
     JiraInvalidResponseError,
+    JiraIssueTypeUnavailableError,
     JiraPermissionError,
     JiraRateLimitedError,
     JiraResourceNotFoundError,
@@ -109,7 +110,18 @@ class JiraRestClient(JiraClient):
                 verified=False, error_code=exc.code, error_message=exc.message
             )
 
-        details = {"project_key": self._project_key}
+        try:
+            _require_issue_type(payload, self._issue_type, self._project_key)
+        except JiraIssueTypeUnavailableError as exc:
+            logger.warning(
+                "Jira connection verification failed",
+                extra={"jira_error_code": exc.code},
+            )
+            return ConnectionResult(
+                verified=False, error_code=exc.code, error_message=exc.message
+            )
+
+        details = {"project_key": self._project_key, "issue_type": self._issue_type}
         if isinstance(payload, dict):
             name = payload.get("name")
             if isinstance(name, str) and name:
@@ -120,7 +132,19 @@ class JiraRestClient(JiraClient):
         return ConnectionResult(verified=True, details=details)
 
     def create_issue(self, request: IssueRequest) -> CreatedIssue:
-        """Create one issue and return only what Jira confirmed."""
+        """Validate the target, create one issue, return what Jira confirmed.
+
+        The project and issue type are read first (docs/12 sections 10, 11,
+        28): a project that does not exist, credentials that do not
+        authenticate, or an issue type the project lacks are all reported
+        before anything is created, as definite failures rather than as an
+        unknown outcome. Only then is the issue sent.
+        """
+        project = self._request(
+            "GET", f"/rest/api/3/project/{request.project_key}"
+        )
+        _require_issue_type(project, request.issue_type, request.project_key)
+
         body: dict[str, Any] = {
             "fields": {
                 "project": {"key": request.project_key},
@@ -180,17 +204,33 @@ class JiraRestClient(JiraClient):
                 headers={"Accept": "application/json"},
                 timeout=self._timeout,
             )
-        except httpx.TimeoutException as exc:
-            # The one case with an unknown outcome: the request may have been
-            # processed. Never rounded to success or failure.
-            raise JiraTimeoutError(
-                "Jira did not respond in time. The outcome of this request is "
-                "unknown - check Jira before retrying.",
+        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+            # The connection was never established, so nothing reached Jira.
+            # Safe to report as unavailable and to retry.
+            raise JiraUnavailableError(
+                "Jira could not be reached. Check JIRA_BASE_URL and network "
+                "access from the backend.",
                 detail=type(exc).__name__,
             ) from exc
         except httpx.HTTPError as exc:
+            if method != "GET":
+                # The request may have been sent and processed before the
+                # failure - a read timeout, a dropped connection, a broken
+                # response. The outcome is genuinely unknown, and is never
+                # rounded to success or to a retryable failure: a blind retry
+                # here is how duplicate defects get created
+                # (docs/12 sections 34, 35, 52).
+                raise JiraTimeoutError(
+                    "Jira did not confirm the request. The outcome is unknown "
+                    "- the issue may or may not have been created. Check Jira "
+                    "before retrying.",
+                    detail=type(exc).__name__,
+                ) from exc
+            # A read changes nothing in Jira, so its failure is just an
+            # unavailable service.
             raise JiraUnavailableError(
-                "Jira could not be reached.", detail=type(exc).__name__
+                "Jira did not respond. Retry when it is available.",
+                detail=type(exc).__name__,
             ) from exc
 
         return self._handle(response)
@@ -256,6 +296,36 @@ class JiraRestClient(JiraClient):
         constructed for an unconfirmed or guessed key (docs/12 section 42).
         """
         return f"{self._base_url}/browse/{key}"
+
+
+def _require_issue_type(project: Any, issue_type: str, project_key: str) -> None:
+    """Refuse an issue type the project does not offer.
+
+    Read from the ``issueTypes`` list the project endpoint returns. If Jira
+    did not include that list the check cannot be made here, and creation
+    proceeds; Jira itself then rejects an invalid type with a 400, which is
+    reported as a definite, non-retryable failure. Nothing falls back to a
+    different type (docs/12 section 38).
+    """
+    if not isinstance(project, dict):
+        return
+    types = project.get("issueTypes")
+    if not isinstance(types, list):
+        return
+    names = [
+        item.get("name")
+        for item in types
+        if isinstance(item, dict) and isinstance(item.get("name"), str)
+    ]
+    if not names:
+        return
+    if issue_type.casefold() in {name.casefold() for name in names}:
+        return
+    raise JiraIssueTypeUnavailableError(
+        f"The configured Jira issue type {issue_type!r} is not available in "
+        f"project {project_key}. Set JIRA_ISSUE_TYPE to one of: "
+        f"{', '.join(sorted(names))}.",
+    )
 
 
 def _import_httpx():

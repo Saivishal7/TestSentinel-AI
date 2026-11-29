@@ -88,6 +88,25 @@ class JiraApprovalRequest(RequestModel):
     )
 
 
+class JiraSubmitRequest(RequestModel):
+    """Optional confirmation for retrying an unconfirmed submission.
+
+    Only consulted when the previous attempt's outcome is unknown. In every
+    other state the body may be omitted entirely.
+    """
+
+    confirm_no_existing_issue: bool = Field(
+        default=False,
+        description=(
+            "The reviewer checked Jira and found no issue created by the "
+            "earlier, unconfirmed attempt. Required to retry after such an "
+            "attempt, so a duplicate defect is never created blindly "
+            "(docs/12 sections 34, 35)."
+        ),
+    )
+    confirmed_by: str | None = Field(default=None, max_length=MAX_REVIEWER_LENGTH)
+
+
 class JiraRejectionRequest(RequestModel):
     """A reviewer declining to raise this defect (docs/10 section 40)."""
 
@@ -255,6 +274,15 @@ class JiraDraftDetail(ApiModel):
             "Whether the backend would currently accept a submission. The "
             "backend re-checks on every request regardless."
         )
+    )
+    outcome_unconfirmed: bool = Field(
+        default=False,
+        description=(
+            "True when the last submission ended without Jira confirming or "
+            "refusing it (a timeout or a dropped connection after sending). "
+            "The issue may exist. A retry is refused unless the reviewer "
+            "states they checked Jira (confirm_no_existing_issue)."
+        ),
     )
     is_retryable: bool | None = Field(
         default=None,

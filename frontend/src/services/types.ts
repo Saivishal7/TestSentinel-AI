@@ -895,6 +895,12 @@ export interface JiraDraftDetail {
   jira_issue: JiraIssueResponse | null;
   submission_error: string | null;
   can_submit: boolean;
+  /**
+   * The last attempt ended without Jira confirming or refusing it, so the
+   * issue may already exist. The backend refuses a retry unless the reviewer
+   * confirms they checked Jira.
+   */
+  outcome_unconfirmed: boolean;
   is_retryable: boolean | null;
   editable_fields: string[];
   ai_generated_snapshot: Record<string, unknown> | null;

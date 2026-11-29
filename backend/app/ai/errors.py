@@ -24,6 +24,12 @@ class AIError(Exception):
     #: Short, stable code recorded on the analysis and surfaced by the API.
     code = "AI_ERROR"
 
+    #: Whether repeating the identical request could plausibly succeed.
+    #: False means something must change first - a credential, the model
+    #: name, the account's billing - and the user is told so rather than
+    #: being invited to retry a request that will fail the same way.
+    retryable = True
+
     def __init__(self, message: str, *, detail: str | None = None) -> None:
         super().__init__(message)
         self.message = message
@@ -39,6 +45,7 @@ class AINotConfiguredError(AIError):
     """
 
     code = "AI_NOT_CONFIGURED"
+    retryable = False
 
 
 class InvalidModelOutputError(AIError):
@@ -50,6 +57,20 @@ class InvalidModelOutputError(AIError):
     """
 
     code = "AI_INVALID_OUTPUT"
+
+
+class ModelOutputTruncatedError(InvalidModelOutputError):
+    """The provider stopped at the output-token limit, mid-response.
+
+    Still INVALID_OUTPUT - a cut-off JSON document is not a classification -
+    but named separately because the remedy is a configuration change
+    (AI_MAX_OUTPUT_TOKENS), not a retry. Current Claude models think before
+    answering and that thinking counts against the same limit, so a limit
+    sized for the answer alone truncates it.
+    """
+
+    code = "AI_OUTPUT_TRUNCATED"
+    retryable = False
 
 
 class ProviderError(AIError):
@@ -68,6 +89,36 @@ class ProviderAuthError(ProviderError):
     """The provider rejected the configured credentials."""
 
     code = "AI_PROVIDER_AUTH_FAILED"
+    retryable = False
+
+
+class ProviderModelNotFoundError(ProviderError):
+    """The configured model does not exist for this provider (HTTP 404)."""
+
+    code = "AI_PROVIDER_MODEL_NOT_FOUND"
+    retryable = False
+
+
+class ProviderRequestRejectedError(ProviderError):
+    """The provider refused the request itself (HTTP 400, 413, 422).
+
+    Includes account-level refusals such as an exhausted credit balance,
+    which the provider reports as an invalid request. Retrying the same
+    request cannot succeed until something changes.
+    """
+
+    code = "AI_PROVIDER_REQUEST_REJECTED"
+    retryable = False
+
+
+class ProviderRefusalError(ProviderError):
+    """The provider's safety systems declined to answer.
+
+    The provider replied, but with a refusal rather than an analysis. No
+    classification is derived from it.
+    """
+
+    code = "AI_PROVIDER_REFUSED"
 
 
 class ProviderRateLimitError(ProviderError):

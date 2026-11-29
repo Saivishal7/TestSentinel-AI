@@ -741,6 +741,15 @@ unless the product explicitly supports duplicate issue creation.
 
 Retries after uncertain network failures must be handled carefully.
 
+Implemented behaviour: a failure is treated as uncertain whenever the create
+request may have reached Jira - a timeout, a dropped connection or a broken
+response after sending. Only a failure to connect at all is treated as
+definitely not sent. An uncertain attempt leaves the draft in
+`FAILED_SUBMISSION` with `outcome_unconfirmed = true`, and the backend refuses
+a retry until the reviewer confirms they checked Jira and found no issue. The
+application does not search Jira for the issue itself, because it has no
+reliable identifier to search for.
+
 ---
 
 # 36. Permission Errors
@@ -784,6 +793,11 @@ for this project.
 ```
 
 The system must not submit the issue using an arbitrary fallback type unless explicitly configured.
+
+Implemented behaviour: both the connection test and every submission read the
+project first and compare `JIRA_ISSUE_TYPE` with the issue types the project
+offers. A missing type fails with `JIRA_ISSUE_TYPE_UNAVAILABLE`, naming the
+available types, and no issue is created.
 
 ---
 
@@ -905,6 +919,11 @@ Demo Jira Issue Created
 The UI must clearly identify this as demo behavior.
 
 It must not falsely claim that Jira was contacted if no external Jira request occurred.
+
+Implemented behaviour: a demo draft is never sent to a real Jira project, and
+no submission is made at all while `DEMO_MODE=true`
+(`JIRA_DEMO_SUBMISSION_BLOCKED`). Simulated demo submission is not
+implemented.
 
 ---
 

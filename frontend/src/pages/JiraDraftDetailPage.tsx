@@ -119,6 +119,9 @@ export function JiraDraftDetailPage() {
   const [approver, setApprover] = useState('');
   const [rejectReason, setRejectReason] = useState('');
   const [outcome, setOutcome] = useState<SubmissionOutcome | null>(null);
+  // After an attempt Jira never confirmed, the reviewer must state they
+  // checked Jira before a retry is sent - the backend refuses one without it.
+  const [checkedJira, setCheckedJira] = useState(false);
 
   const editMutation = useMutation(editJiraDraft);
   const approveMutation = useMutation(approveJiraDraft);
@@ -227,9 +230,13 @@ export function JiraDraftDetailPage() {
    */
   const submit = useCallback(async () => {
     if (!draft) return;
+    const unconfirmed =
+      draft.outcome_unconfirmed || outcome?.kind === 'indeterminate';
     setOutcome(null);
     try {
-      const response = await submitMutation.run(draft.id);
+      const response = await submitMutation.run(draft.id, {
+        confirmNoExistingIssue: unconfirmed && checkedJira,
+      });
       const data = response.data;
       setOutcome({
         kind: 'confirmed',
@@ -246,7 +253,11 @@ export function JiraDraftDetailPage() {
     } catch (cause) {
       setSubmitOpen(false);
       const code = errorCode(cause);
-      if (code === 'JIRA_SUBMISSION_INDETERMINATE') {
+      setCheckedJira(false);
+      if (
+        code === 'JIRA_SUBMISSION_INDETERMINATE' ||
+        code === 'JIRA_SUBMISSION_OUTCOME_UNCONFIRMED'
+      ) {
         setOutcome({ kind: 'indeterminate', message: describeError(cause) });
         toast.push({
           tone: 'warning',
@@ -267,7 +278,7 @@ export function JiraDraftDetailPage() {
       }
       draftQuery.refetch();
     }
-  }, [draft, submitMutation, draftQuery, toast]);
+  }, [draft, outcome, checkedJira, submitMutation, draftQuery, toast]);
 
   if (draftQuery.isLoading) return <DetailSkeleton label="Loading Jira draft" />;
 
@@ -289,6 +300,35 @@ export function JiraDraftDetailPage() {
   const isTerminal = draft.status === 'REJECTED' || draft.status === 'SUBMITTED';
   const canEdit = editableFields.length > 0 && !isTerminal;
   const canApprove = !isApproved && !isTerminal;
+
+  // Retry after an unknown outcome: deliberately two steps. The reviewer
+  // confirms they looked in Jira, and only then can a retry be started.
+  const unconfirmedRetry = (
+    <div className="stack stack--tight">
+      <label className="row row--tight text-sm">
+        <input
+          type="checkbox"
+          checked={checkedJira}
+          onChange={(event) => setCheckedJira(event.target.checked)}
+        />
+        <span>
+          I checked the Jira project and no issue was created by the earlier
+          attempt.
+        </span>
+      </label>
+      <div className="row">
+        <Button
+          variant="primary"
+          icon="send"
+          onClick={() => setSubmitOpen(true)}
+          disabled={!checkedJira}
+          loading={submitMutation.isPending}
+        >
+          Retry submission
+        </Button>
+      </div>
+    </div>
+  );
 
   return (
     <div className="stack">
@@ -331,7 +371,9 @@ export function JiraDraftDetailPage() {
         <SubmissionOutcomeView
           outcome={outcome}
           action={
-            outcome.kind !== 'confirmed' && draft.can_submit ? (
+            outcome.kind === 'indeterminate' && draft.can_submit ? (
+              unconfirmedRetry
+            ) : outcome.kind === 'failed' && draft.can_submit ? (
               <Button
                 variant="primary"
                 icon="send"
@@ -351,7 +393,14 @@ export function JiraDraftDetailPage() {
 
       {/* A stored failure from an earlier attempt, when no attempt was made
           in this session. */}
-      {!outcome && draft.submission_error ? (
+      {!outcome && draft.submission_error && draft.outcome_unconfirmed ? (
+        <SubmissionOutcomeView
+          outcome={{ kind: 'indeterminate', message: draft.submission_error }}
+          action={draft.can_submit ? unconfirmedRetry : null}
+        />
+      ) : null}
+
+      {!outcome && draft.submission_error && !draft.outcome_unconfirmed ? (
         <SubmissionOutcomeView
           outcome={{
             kind: 'failed',
@@ -659,12 +708,22 @@ export function JiraDraftDetailPage() {
                     variant="primary"
                     icon="send"
                     block
-                    disabled={!draft.can_submit}
+                    disabled={
+                      !draft.can_submit ||
+                      (draft.outcome_unconfirmed && !checkedJira)
+                    }
                     onClick={() => setSubmitOpen(true)}
                     loading={submitMutation.isPending}
                   >
                     Submit to Jira
                   </Button>
+
+                  {draft.can_submit && draft.outcome_unconfirmed && !checkedJira ? (
+                    <p className="text-sm faint">
+                      The previous attempt was not confirmed by Jira. Confirm
+                      above that you checked Jira before submitting again.
+                    </p>
+                  ) : null}
 
                   {!draft.can_submit && !isTerminal ? (
                     <p className="text-sm faint">

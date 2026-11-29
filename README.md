@@ -164,9 +164,12 @@ Every setting is an environment variable. Templates:
 | `LOG_LEVEL` | no | `DEBUG`…`CRITICAL`, default `INFO`. |
 | `BACKEND_HOST` / `BACKEND_PORT` | no | Bind address. |
 | `CORS_ALLOWED_ORIGINS` | no | Comma-separated origins. Wildcard rejected in production. |
-| `AI_PROVIDER` / `AI_MODEL` | no | Read and reported only. No AI integration yet (Phase 7). |
-| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | no | Read and reported only. Never logged. |
-| `JIRA_BASE_URL` / `JIRA_PROJECT_KEY` | no | Read and reported only. No Jira integration yet (Phase 10). |
+| `AI_PROVIDER` / `AI_MODEL` | for AI analysis | `anthropic`, `openai` or `gemini`, and the model (Anthropic default `claude-opus-5-5`). |
+| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY` | for AI analysis | Only the one matching `AI_PROVIDER`. Never logged or returned. An Anthropic key comes from the Anthropic Console; a Claude.ai / Claude Pro subscription does not provide one. |
+| `AI_REQUEST_TIMEOUT_SECONDS` / `AI_MAX_OUTPUT_TOKENS` | no | Defaults 90 and 16000. The token limit covers the model's reasoning plus its answer. |
+| `JIRA_BASE_URL` / `JIRA_PROJECT_KEY` | for Jira submission | Site address (e.g. `https://your-domain.atlassian.net`) and project key. |
+| `JIRA_USER_EMAIL` / `JIRA_API_TOKEN` | for Jira submission | Jira Cloud account email and API token. The token is never logged or returned. |
+| `JIRA_ISSUE_TYPE` | no | Default `Bug`; must exist in the project. Submission is blocked while `DEMO_MODE=true`. |
 
 Startup fails with an actionable message when `DATABASE_URL` is missing or is
 not a PostgreSQL URL, and when a production environment enables `DEBUG`,

@@ -85,8 +85,18 @@ class TestFieldValidation:
         assert _settings(log_level="debug").log_level == "DEBUG"
 
     def test_invalid_ai_provider_rejected(self) -> None:
-        with pytest.raises(ValueError, match="AI_PROVIDER"):
-            _settings(ai_provider="gemini")
+        # The example was "gemini" until it became a supported provider.
+        # Left as a real non-provider so the test keeps asserting refusal.
+        for unsupported in ("mistral", "llama", "gemini-pro", "Gemini API"):
+            with pytest.raises(ValueError, match="AI_PROVIDER"):
+                _settings(ai_provider=unsupported)
+
+    def test_every_supported_ai_provider_is_accepted(self) -> None:
+        for provider in ("anthropic", "openai", "gemini"):
+            assert _settings(ai_provider=provider).ai_provider == provider
+
+    def test_ai_provider_is_normalised(self) -> None:
+        assert _settings(ai_provider="  GEMINI ").ai_provider == "gemini"
 
     def test_blank_optional_values_become_none(self) -> None:
         settings = _settings(ai_provider="", ai_model="  ", jira_base_url="")
@@ -121,6 +131,36 @@ class TestIntegrationConfigurationFlags:
             _settings(
                 ai_provider="openai", ai_model="m", anthropic_api_key="k"
             ).ai_configured
+            is False
+        )
+
+    def test_gemini_requires_provider_model_and_its_own_key(self) -> None:
+        assert _settings(ai_provider="gemini", ai_model="m").ai_configured is False
+        assert (
+            _settings(
+                ai_provider="gemini", ai_model="m", gemini_api_key="k"
+            ).ai_configured
+            is True
+        )
+        # Another provider's key must not satisfy Gemini, and Gemini's must
+        # not satisfy another provider.
+        assert (
+            _settings(
+                ai_provider="gemini", ai_model="m", openai_api_key="k"
+            ).ai_configured
+            is False
+        )
+        assert (
+            _settings(
+                ai_provider="openai", ai_model="m", gemini_api_key="k"
+            ).ai_configured
+            is False
+        )
+
+    def test_gemini_without_a_model_is_not_reported_as_configured(self) -> None:
+        """Consistent with the other providers: AI_MODEL is part of it."""
+        assert (
+            _settings(ai_provider="gemini", gemini_api_key="k").ai_configured
             is False
         )
 
@@ -181,6 +221,33 @@ class TestSecretHandling:
         secrets = settings.secret_values()
         assert "super-secret-key-value" in secrets
         assert "postgresql+psycopg://u:pw@localhost:5432/db" in secrets
+
+    def test_every_provider_key_is_redacted_from_logs(self) -> None:
+        """A key omitted here would be redacted nowhere.
+
+        secret_values feeds the logging redactor, so adding a provider
+        without adding its key would leave that one credential printable in
+        any log line that happened to contain it.
+        """
+        settings = _settings(
+            anthropic_api_key="anthropic-secret-aaa",
+            openai_api_key="openai-secret-bbb",
+            gemini_api_key="gemini-secret-ccc",
+            jira_api_token="jira-secret-ddd",
+        )
+        secrets = settings.secret_values()
+        for value in (
+            "anthropic-secret-aaa",
+            "openai-secret-bbb",
+            "gemini-secret-ccc",
+            "jira-secret-ddd",
+        ):
+            assert value in secrets
+
+    def test_the_gemini_key_is_not_exposed_by_repr(self) -> None:
+        settings = _settings(gemini_api_key="gemini-secret-value")
+        assert "gemini-secret-value" not in repr(settings)
+        assert "gemini-secret-value" not in str(settings.gemini_api_key)
 
 
 class TestSettingsCache:

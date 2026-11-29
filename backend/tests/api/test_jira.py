@@ -1780,3 +1780,229 @@ class TestUntrustedInput:
         draft_id = create_draft(client, failure.id).json()["data"]["id"]
 
         assert client.delete(f"{API}/jira-drafts/{draft_id}").status_code == 405
+
+
+# ---------------------------------------------------------------------------
+# Unconfirmed outcomes: a retry must never duplicate a defect blindly
+# (docs/12 sections 34, 35, 52; docs/13 section 48)
+# ---------------------------------------------------------------------------
+
+
+class TestUnconfirmedSubmissionOutcome:
+    def _timed_out_draft(self, api, failing_jira):
+        client, session = api
+        failing_jira(error=JiraTimeoutError("no answer"))
+        _, _, draft_id = approved_draft(client, session)
+        assert submit(client, draft_id).status_code == 504
+        return client, session, draft_id
+
+    def test_the_draft_reports_the_outcome_as_unconfirmed(
+        self, api, failing_jira
+    ) -> None:
+        client, _, draft_id = self._timed_out_draft(api, failing_jira)
+
+        data = client.get(f"{API}/jira-drafts/{draft_id}").json()["data"]
+
+        assert data["status"] == "FAILED_SUBMISSION"
+        assert data["outcome_unconfirmed"] is True
+        assert data["jira_issue"] is None
+        # Approval survives: the reviewer is not asked to approve again.
+        assert data["approved_at"] is not None
+
+    def test_a_blind_retry_is_refused_without_calling_jira(
+        self, api, failing_jira
+    ) -> None:
+        """Was: FAILED_SUBMISSION was simply resubmittable, and the UI offered
+        "Retry submission" after a reload - a duplicate waiting to happen."""
+        client, _, draft_id = self._timed_out_draft(api, failing_jira)
+        recovered = failing_jira()
+
+        response = submit(client, draft_id)
+
+        assert response.status_code == 409
+        assert response.json()["error"]["code"] == "JIRA_SUBMISSION_OUTCOME_UNCONFIRMED"
+        assert recovered.create_calls == []
+
+    def test_a_confirmed_retry_creates_exactly_one_issue(
+        self, api, failing_jira
+    ) -> None:
+        client, session, draft_id = self._timed_out_draft(api, failing_jira)
+        recovered = failing_jira()
+
+        response = client.post(
+            f"{API}/jira-drafts/{draft_id}/submit",
+            json={"confirm_no_existing_issue": True, "confirmed_by": "qa.lead"},
+        )
+
+        assert response.status_code == 200, response.text
+        assert response.json()["data"]["jira_issue_key"] == "PROJ-1245"
+        assert len(recovered.create_calls) == 1
+        data = client.get(f"{API}/jira-drafts/{draft_id}").json()["data"]
+        assert data["status"] == "SUBMITTED"
+        assert data["outcome_unconfirmed"] is False
+
+        # A further submit returns the stored issue and contacts nobody.
+        again = submit(client, draft_id)
+        assert again.status_code == 200
+        assert again.json()["data"]["already_submitted"] is True
+        assert len(recovered.create_calls) == 1
+
+    def test_a_definite_failure_needs_no_confirmation_to_retry(
+        self, api, failing_jira
+    ) -> None:
+        """Only the unknown outcome is gated; an outage stays one click."""
+        client, session = api
+        failing_jira(error=JiraUnavailableError("down"))
+        _, _, draft_id = approved_draft(client, session)
+        submit(client, draft_id)
+
+        data = client.get(f"{API}/jira-drafts/{draft_id}").json()["data"]
+        assert data["outcome_unconfirmed"] is False
+        failing_jira()
+        assert submit(client, draft_id).status_code == 200
+
+    def test_an_unconfirmed_outcome_does_not_bypass_approval(
+        self, api, failing_jira
+    ) -> None:
+        """Confirmation answers "does it exist?", never "is it approved?"."""
+        client, _, draft_id = self._timed_out_draft(api, failing_jira)
+        client.patch(f"{API}/jira-drafts/{draft_id}", json={"summary": "Changed"})
+        recovered = failing_jira()
+
+        response = client.post(
+            f"{API}/jira-drafts/{draft_id}/submit",
+            json={"confirm_no_existing_issue": True},
+        )
+
+        assert response.status_code == 409
+        assert response.json()["error"]["code"] == "JIRA_APPROVAL_REQUIRED"
+        assert recovered.create_calls == []
+
+
+class TestDemoIsolation:
+    def test_a_demo_draft_is_never_sent_to_jira(self, api, jira) -> None:
+        """docs/16 section 10: Demo Jira issue != real Jira issue."""
+        client, session = api
+        _, _, draft_id = approved_draft(client, session, is_demo_data=True)
+
+        response = submit(client, draft_id)
+
+        assert response.status_code == 409
+        assert response.json()["error"]["code"] == "JIRA_DEMO_SUBMISSION_BLOCKED"
+        assert jira.create_calls == []
+        data = client.get(f"{API}/jira-drafts/{draft_id}").json()["data"]
+        assert data["status"] == "APPROVED"
+        assert data["jira_issue"] is None
+
+    def test_demo_mode_blocks_real_submission(self, api, jira, monkeypatch) -> None:
+        """docs/14 section 59."""
+        from app.core.config import reset_settings_cache
+
+        client, session = api
+        _, _, draft_id = approved_draft(client, session)
+        monkeypatch.setenv("DEMO_MODE", "true")
+        reset_settings_cache()
+
+        response = submit(client, draft_id)
+
+        assert response.status_code == 409
+        assert response.json()["error"]["code"] == "JIRA_DEMO_SUBMISSION_BLOCKED"
+        assert jira.create_calls == []
+
+
+class TestSubmissionThroughTheRealRestClient:
+    """The service and the real adapter together, HTTP stubbed at httpx."""
+
+    def _route_real_client(self, monkeypatch, handler):
+        import httpx
+
+        from app.jira.rest_client import JiraRestClient
+
+        monkeypatch.setattr(
+            "app.services.jira.get_client", lambda settings: JiraRestClient(settings)
+        )
+        calls: list = []
+
+        def _request(method, url, **kwargs):
+            calls.append((method, url))
+            return handler(method, url)
+
+        monkeypatch.setattr(httpx, "request", _request)
+        return calls
+
+    @staticmethod
+    def _json(status, payload):
+        import json as _json
+
+        import httpx
+
+        return httpx.Response(
+            status, content=_json.dumps(payload).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+
+    def test_a_confirmed_creation_is_stored_with_jiras_own_key(
+        self, api, jira, monkeypatch
+    ) -> None:
+        client, session = api
+        _, _, draft_id = approved_draft(client, session)
+        calls = self._route_real_client(
+            monkeypatch,
+            lambda method, url: self._json(200, {"key": "PROJ", "issueTypes": [{"name": "Bug"}]})
+            if method == "GET"
+            else self._json(201, {"id": "10077", "key": "PROJ-77"}),
+        )
+
+        response = submit(client, draft_id)
+
+        assert response.status_code == 200, response.text
+        data = response.json()["data"]
+        assert data["jira_issue_key"] == "PROJ-77"
+        assert data["jira_url_reference"] == "https://example.atlassian.net/browse/PROJ-77"
+        assert [method for method, _ in calls] == ["GET", "POST"]
+
+    @pytest.mark.parametrize(
+        ("status", "code", "http"),
+        [
+            (401, "JIRA_AUTHENTICATION_FAILED", 502),
+            (403, "JIRA_PERMISSION_DENIED", 502),
+            (404, "JIRA_RESOURCE_NOT_FOUND", 502),
+        ],
+    )
+    def test_refusals_on_the_project_check_create_nothing(
+        self, api, jira, monkeypatch, status, code, http
+    ) -> None:
+        client, session = api
+        _, _, draft_id = approved_draft(client, session)
+        calls = self._route_real_client(
+            monkeypatch, lambda method, url: self._json(status, {"errorMessages": ["no"]})
+        )
+
+        response = submit(client, draft_id)
+
+        assert response.status_code == http
+        assert response.json()["error"]["code"] == code
+        assert response.json()["error"]["details"]["retryable"] is False
+        assert [method for method, _ in calls] == ["GET"]
+        data = client.get(f"{API}/jira-drafts/{draft_id}").json()["data"]
+        assert data["status"] == "FAILED_SUBMISSION"
+        assert data["approved_at"] is not None
+        assert TOKEN not in response.text
+
+    def test_an_unavailable_issue_type_creates_nothing(
+        self, api, jira, monkeypatch
+    ) -> None:
+        client, session = api
+        _, _, draft_id = approved_draft(client, session)
+        calls = self._route_real_client(
+            monkeypatch,
+            lambda method, url: self._json(200, {"key": "PROJ", "issueTypes": [{"name": "Task"}]}),
+        )
+
+        response = submit(client, draft_id)
+
+        assert response.status_code == 502
+        assert response.json()["error"]["code"] == "JIRA_ISSUE_TYPE_UNAVAILABLE"
+        assert [method for method, _ in calls] == ["GET"]
+        data = client.get(f"{API}/jira-drafts/{draft_id}").json()["data"]
+        assert data["is_retryable"] is False

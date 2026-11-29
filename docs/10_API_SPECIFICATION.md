@@ -1072,6 +1072,31 @@ before performing the external Jira operation.
 
 The API must never rely only on frontend UI state for this security/business rule.
 
+Optional request body:
+
+```text
+{
+  "confirm_no_existing_issue": false,
+  "confirmed_by": null
+}
+```
+
+The body matters only after an attempt whose outcome Jira never confirmed
+(a timeout, or a connection lost after the request was sent). Such a draft
+reports `outcome_unconfirmed: true`, and a further submit is refused with
+`409 JIRA_SUBMISSION_OUTCOME_UNCONFIRMED` unless
+`confirm_no_existing_issue` is `true` - the reviewer's statement that they
+checked Jira and no issue exists. Approval is still required in every case.
+
+Further refusals, all `409`, none of which contacts Jira:
+
+```text
+JIRA_APPROVAL_REQUIRED                not approved, or approval cleared by an edit
+JIRA_SUBMISSION_IN_PROGRESS           another submit is running
+JIRA_SUBMISSION_OUTCOME_UNCONFIRMED   see above
+JIRA_DEMO_SUBMISSION_BLOCKED          demo draft, or DEMO_MODE is on
+```
+
 ---
 
 # 42. Jira Submission Result
@@ -1565,6 +1590,27 @@ or an application-specific processing response:
   }
 }
 ```
+
+---
+
+Implemented AI error responses carry the specific cause in `code`, an
+actionable `message`, and `details.retryable`:
+
+```text
+503  AI_NOT_CONFIGURED              not retryable
+502  AI_PROVIDER_AUTH_FAILED        not retryable
+502  AI_PROVIDER_MODEL_NOT_FOUND    not retryable
+502  AI_PROVIDER_REQUEST_REJECTED   not retryable
+503  AI_PROVIDER_RATE_LIMITED       retryable
+503  AI_PROVIDER_UNAVAILABLE        retryable
+503  AI_PROVIDER_REFUSED            retryable
+504  AI_PROVIDER_TIMEOUT            retryable
+422  AI_INVALID_OUTPUT              retryable
+422  AI_OUTPUT_TRUNCATED            not retryable
+```
+
+The attempt is persisted as a FAILED or INVALID_OUTPUT analysis before the
+error is returned.
 
 ---
 

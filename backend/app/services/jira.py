@@ -451,12 +451,19 @@ class JiraDraftService:
 
     # -- submission ------------------------------------------------------
 
-    def submit_draft(self, draft_id: uuid.UUID) -> SubmissionOutcome:
+    def submit_draft(
+        self,
+        draft_id: uuid.UUID,
+        *,
+        confirm_no_existing_issue: bool = False,
+        confirmed_by: str | None = None,
+    ) -> SubmissionOutcome:
         """Create the Jira issue for an approved draft.
 
         The order of checks is the safety property: existing issue, then
-        state, then recorded approval, then configuration. Only when all four
-        pass is anything sent.
+        state, then recorded approval, then an unresolved unknown outcome,
+        then demo isolation, then configuration. Only when all pass is
+        anything sent.
         """
         draft = self.get_draft(draft_id)
 
@@ -498,7 +505,44 @@ class JiraDraftService:
                 details={"status": draft.status.value},
             )
 
-        # 4. Content and configuration.
+        # 4. An earlier attempt whose outcome is unknown. Jira may already
+        #    hold the issue; a retry is a deliberate human decision made
+        #    after checking, never an automatic one (docs/12 sections 34,
+        #    35, 52). The draft stays FAILED_SUBMISSION either way.
+        if submission_outcome_unconfirmed(draft):
+            if not confirm_no_existing_issue:
+                raise ConflictError(
+                    "The previous submission of this draft was not confirmed "
+                    "by Jira, so the issue may already exist. Check the Jira "
+                    "project first. If no issue was created, retry with "
+                    "confirmation; if one was, do not resubmit.",
+                    code="JIRA_SUBMISSION_OUTCOME_UNCONFIRMED",
+                    details={"status": draft.status.value},
+                )
+            logger.info(
+                "Jira resubmission after an unconfirmed outcome",
+                extra={
+                    "jira_draft_id": str(draft.id),
+                    "confirmed_no_existing_issue": True,
+                    "confirmed_by": _validated_reviewer(confirmed_by),
+                },
+            )
+
+        # 5. Demo isolation. Demo records and demo deployments never reach a
+        #    real Jira: demo data must not leak into a real external system
+        #    (docs/14 section 59; docs/16 section 10; docs/12 section 44).
+        if self._settings.demo_mode or draft.is_demo_data:
+            raise ConflictError(
+                "Demo drafts are never submitted to a real Jira project, and "
+                "no Jira submission is made while DEMO_MODE is on.",
+                code="JIRA_DEMO_SUBMISSION_BLOCKED",
+                details={
+                    "demo_mode": self._settings.demo_mode,
+                    "is_demo_data": draft.is_demo_data,
+                },
+            )
+
+        # 6. Content and configuration.
         self._require_submittable_content(draft)
         client = self._resolve_client()
 
@@ -707,6 +751,20 @@ def _error_reason(error: JiraError) -> str:
     return f"{error.code}: {error.message}"
 
 
+def submission_outcome_unconfirmed(draft: JiraDraft) -> bool:
+    """Whether the last attempt ended with Jira neither confirming nor refusing.
+
+    Read from the error code recorded by :func:`_error_reason`, the same
+    record the API reports from, so the two cannot disagree.
+    """
+    from app.jira.errors import JiraTimeoutError
+
+    return (
+        draft.status is JiraDraftStatus.FAILED_SUBMISSION
+        and (draft.submission_error or "").startswith(f"{JiraTimeoutError.code}:")
+    )
+
+
 def jira_is_configured() -> bool:
     """Whether a submission could be attempted with the current settings."""
     return is_configured(get_settings())
@@ -725,4 +783,5 @@ __all__ = [
     "SUBMITTABLE_STATES",
     "SubmissionOutcome",
     "jira_is_configured",
+    "submission_outcome_unconfirmed",
 ]

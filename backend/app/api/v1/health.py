@@ -23,9 +23,11 @@ from fastapi import APIRouter, Response, status
 from pydantic import BaseModel, Field
 
 from app.core.config import Settings, get_settings
+from app.core.logging import get_logger
 from app.db.session import check_database_connection
 
 router = APIRouter(tags=["health"])
+logger = get_logger(__name__)
 
 DependencyStatus = Literal[
     "CONNECTED",      # verified by an actual round-trip
@@ -87,18 +89,61 @@ def _build_dependency_reports(settings: Settings) -> dict[str, DependencyReport]
         status="CONFIGURED" if settings.ai_configured else "NOT_CONFIGURED",
         required=False,
         verified=False,
-        detail=(
-            "Configuration presence only. No request is made to the provider, "
-            "so this is not a verified connection."
-        ),
+        detail=_ai_detail(settings, db_reachable),
     )
     reports["jira"] = DependencyReport(
         status="CONFIGURED" if settings.jira_configured else "NOT_CONFIGURED",
         required=False,
         verified=False,
-        detail="Configuration presence only; no Jira integration implemented yet.",
+        detail=(
+            "Configured, not verified here. Use Test connection on the "
+            "Integrations page to contact Jira."
+            if settings.jira_configured
+            else f"Jira submission is unavailable. {settings.jira_configuration_gap()}"
+        ),
     )
     return reports
+
+
+def _ai_detail(settings: Settings, db_reachable: bool) -> str:
+    """Say what is configured and what last happened, naming no secret.
+
+    Readiness never calls the provider, so CONFIGURED cannot mean "works".
+    The outcome of the most recent real analysis attempt is the honest
+    substitute: a key the provider rejected shows up here as exactly that,
+    instead of hiding behind a CONFIGURED badge (docs/14 sections 28, 70).
+    """
+    gap = settings.ai_configuration_gap()
+    if gap is not None:
+        return f"AI analysis is unavailable. {gap}"
+
+    text = (
+        f"Provider {settings.ai_provider}, model {settings.ai_model}. "
+        "Configuration presence only - readiness does not call the provider."
+    )
+    if not db_reachable:
+        return text
+
+    from app.db.session import get_session_factory
+    from app.repositories.analysis import latest_attempt
+
+    try:
+        with get_session_factory()() as session:
+            attempt = latest_attempt(session, provider=settings.ai_provider)
+            if attempt is None:
+                return f"{text} No analysis has been attempted yet."
+            outcome = attempt.status.value
+            when = attempt.created_at.isoformat(timespec="seconds")
+            if attempt.error_reason:
+                code = attempt.error_reason.split(":", 1)[0]
+                return f"{text} Last analysis attempt ({when}): {outcome}, {code}."
+            return f"{text} Last analysis attempt ({when}): {outcome}."
+    except Exception as exc:  # noqa: BLE001 - readiness must report, not raise
+        logger.warning(
+            "Could not read the latest AI analysis attempt for readiness: %s",
+            type(exc).__name__,
+        )
+        return text
 
 
 @router.get(

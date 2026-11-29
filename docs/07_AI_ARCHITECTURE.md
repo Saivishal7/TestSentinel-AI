@@ -178,9 +178,10 @@ This abstraction allows the configured AI provider/model to be changed without r
 The project technology direction allows:
 
 * Claude API;
-* OpenAI API.
+* OpenAI API;
+* Google Gemini API.
 
-The implementation should support an abstraction that allows either provider to be configured.
+The implementation should support an abstraction that allows any of these providers to be configured.
 
 The application should not assume that one provider is permanently required unless explicitly configured.
 
@@ -192,9 +193,21 @@ AIService
     +── ClaudeProvider
     |
     +── OpenAIProvider
+    |
+    +── GeminiProvider
 ```
 
 Additional providers may be added later through the same abstraction.
+
+Gemini was added through exactly that extension point. It speaks the OpenAI
+Chat Completions protocol through Google's compatibility endpoint, so its
+adapter differs from the OpenAI one only in base URL, default model and key
+variable, and inherits the shared error translation rather than restating it.
+
+Adding a provider changes nothing above the adapter boundary. The prompt, the
+prompt version, evidence handling, the output schema, confidence derivation,
+AIAnalysis persistence and Recommendation creation are all provider-agnostic
+and remain so.
 
 ---
 
@@ -1329,6 +1342,18 @@ Analysis Failed / Invalid AI Output
 
 rather than silently being accepted.
 
+Where a provider can constrain its output to a JSON Schema (the Claude
+adapter does, through `output_config.format`), the application sends the
+schema of this contract. That removes malformed JSON as a failure mode. It
+does not replace validation: every response is still validated field by
+field, every cited evidence id is still checked against the evidence actually
+supplied, and the schema itself admits no confidence field.
+
+A response the provider cut off at the output-token limit is recorded as
+`INVALID_OUTPUT` with the code `AI_OUTPUT_TRUNCATED`, because the remedy is a
+larger `AI_MAX_OUTPUT_TOKENS` rather than a retry. Models that reason before
+answering spend part of that limit on reasoning.
+
 ---
 
 # 44. AI Provider Failure
@@ -1348,6 +1373,25 @@ User Can Retry
 ```
 
 The system must not generate a fake classification to make the interface appear successful.
+
+Provider failures are distinguished by what the user must do next, and each
+is reported with a message naming the setting to change:
+
+```text
+AI_NOT_CONFIGURED             provider or key missing        fix configuration
+AI_PROVIDER_AUTH_FAILED       key rejected / not permitted   fix the key
+AI_PROVIDER_MODEL_NOT_FOUND   unknown AI_MODEL               fix the model
+AI_PROVIDER_REQUEST_REJECTED  request refused (e.g. no API   fix the account
+                              credit)
+AI_PROVIDER_RATE_LIMITED      rate limited                   retry later
+AI_PROVIDER_UNAVAILABLE       unreachable / 5xx / overloaded retry later
+AI_PROVIDER_TIMEOUT           exceeded the timeout           retry
+AI_PROVIDER_REFUSED           provider declined to answer    review manually
+```
+
+The first four are not retryable and are never presented as if a retry could
+help. Every one is stored as an `AIAnalysis` with status `FAILED` and no
+classification.
 
 ---
 

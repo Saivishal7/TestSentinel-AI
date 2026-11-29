@@ -10,9 +10,15 @@ The distinction the API preserves is between "we could not run the analysis"
 and "we ran it and the result was unusable":
 
 * AI not configured                   -> 503 AI_NOT_CONFIGURED
-* provider unreachable / rate limited -> 503, analysis stored as FAILED
+* key rejected / unknown model /
+  request refused (e.g. no credit)    -> 502, analysis stored as FAILED
+* provider unreachable / rate limited
+  / safety refusal                    -> 503, analysis stored as FAILED
 * provider timeout                    -> 504, analysis stored as FAILED
-* unusable response                   -> 422, analysis stored as INVALID_OUTPUT
+* unusable or truncated response      -> 422, analysis stored as INVALID_OUTPUT
+
+Every error response carries the specific, actionable message of the error
+that occurred and ``details.retryable``.
 
 In every case the failure and its evidence are untouched, the attempt is
 recorded, and the caller can retry (docs/07 sections 44, 67;
@@ -30,7 +36,10 @@ from fastapi import APIRouter, status
 from app.ai.errors import (
     AINotConfiguredError,
     InvalidModelOutputError,
-    ProviderRateLimitError,
+    ModelOutputTruncatedError,
+    ProviderAuthError,
+    ProviderModelNotFoundError,
+    ProviderRequestRejectedError,
     ProviderTimeoutError,
 )
 from app.api.v1.deps import DbSession
@@ -103,38 +112,40 @@ def raise_for_analysis_error(error) -> None:
 
     Called after the attempt has already been persisted, so the stored record
     survives regardless of the status code returned here.
+
+    The message is the error's own. Each provider error already says what
+    went wrong and what to change - "Anthropic rejected ANTHROPIC_API_KEY",
+    "the model 'x' is not recognised" - and replacing that with one generic
+    sentence is what left users retrying a request that could only fail the
+    same way. ``details.retryable`` states whether retrying can help.
     """
+    message = getattr(error, "message", None) or str(error)
+    code = getattr(error, "code", "AI_PROVIDER_ERROR")
+    details = {"retryable": bool(getattr(error, "retryable", True))}
+
     if isinstance(error, AINotConfiguredError):
-        raise AppError(
-            "AI analysis is not configured. Set AI_PROVIDER and the "
-            "corresponding API key.",
-            code=error.code,
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    elif isinstance(error, ProviderTimeoutError):
+        status_code = status.HTTP_504_GATEWAY_TIMEOUT
+    elif isinstance(error, InvalidModelOutputError):
+        message = (
+            f"{message} No classification was recorded."
+            if isinstance(error, ModelOutputTruncatedError)
+            else "The AI provider returned a response that failed validation "
+            f"({message}). No classification was recorded."
         )
-    if isinstance(error, ProviderTimeoutError):
-        raise AppError(
-            "The AI provider did not respond in time. The failure and its "
-            "evidence are preserved; you can retry the analysis.",
-            code=error.code,
-            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
-        )
-    if isinstance(error, InvalidModelOutputError):
-        raise AppError(
-            "The AI provider returned a response that failed validation. No "
-            "classification was recorded.",
-            code=error.code,
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-        )
-    if isinstance(error, ProviderRateLimitError):
-        raise AppError(
-            "The AI provider rate-limited the request. You can retry the "
-            "analysis shortly.",
-            code=error.code,
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-        )
-    raise AppError(
-        "AI analysis could not be completed. The failure and its evidence "
-        "are preserved; you can retry.",
-        code=getattr(error, "code", "AI_PROVIDER_ERROR"),
-        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-    )
+        status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
+    elif isinstance(
+        error,
+        (ProviderAuthError, ProviderModelNotFoundError, ProviderRequestRejectedError),
+    ):
+        # 502, as for Jira: the credentials and settings TestSentinel AI
+        # holds for the provider were refused upstream. That says nothing
+        # about the caller's own authorisation, so it is not a 401/403.
+        status_code = status.HTTP_502_BAD_GATEWAY
+    else:
+        # Unavailable, rate-limited, refused by safety systems: the service
+        # could not produce an analysis right now.
+        status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+
+    raise AppError(message, code=code, status_code=status_code, details=details)

@@ -141,3 +141,20 @@ def get_failure_for_analysis(
         .where(Failure.id == failure_id)
     )
     return session.execute(statement).unique().scalar_one_or_none()
+
+
+def latest_attempt(session: Session, *, provider: str) -> AIAnalysis | None:
+    """The most recent analysis attempt made with this provider, any status.
+
+    Readiness uses it to report what actually happened the last time the
+    configured provider was called - the only evidence the application has,
+    short of making a call, about whether a credential works
+    (docs/14 sections 28, 70).
+    """
+    statement = (
+        select(AIAnalysis)
+        .where(AIAnalysis.model_provider == provider)
+        .order_by(AIAnalysis.created_at.desc())
+        .limit(1)
+    )
+    return session.scalars(statement).first()

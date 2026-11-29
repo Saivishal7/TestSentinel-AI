@@ -185,6 +185,25 @@ BACKEND_BASE_URL
 
 Only the variables relevant to the selected environment/provider need to be configured.
 
+Implemented names (see `backend/.env.example` for the full annotated list):
+
+```text
+AI:    AI_PROVIDER, AI_MODEL, ANTHROPIC_API_KEY | OPENAI_API_KEY | GEMINI_API_KEY,
+       AI_REQUEST_TIMEOUT_SECONDS (default 90), AI_MAX_OUTPUT_TOKENS (default 16000)
+
+Jira:  JIRA_BASE_URL, JIRA_PROJECT_KEY, JIRA_USER_EMAIL, JIRA_API_TOKEN,
+       JIRA_ISSUE_TYPE (default Bug), JIRA_REQUEST_TIMEOUT_SECONDS (default 30)
+```
+
+`JIRA_AUTHENTICATION_CONFIGURATION` is realised as `JIRA_USER_EMAIL` plus
+`JIRA_API_TOKEN` (Jira Cloud basic authentication with an API token). A blank
+key or token counts as missing, and a `JIRA_BASE_URL` that is not an absolute
+http(s) site address counts as not configured.
+
+An Anthropic API key comes from the Anthropic Console and is billed to that
+organization. A Claude.ai, Claude Pro or Claude Code subscription does not
+provide one.
+
 ---
 
 # 8. AI Provider Configuration
@@ -203,9 +222,30 @@ or:
 AI_PROVIDER=openai
 ```
 
+or:
+
+```text
+AI_PROVIDER=gemini
+```
+
 The application should select the appropriate provider adapter.
 
 The rest of the application must not depend directly on provider-specific implementation.
+
+Each provider reads its own key. A key belonging to one provider must never
+satisfy another:
+
+```text
+anthropic  ->  ANTHROPIC_API_KEY
+openai     ->  OPENAI_API_KEY
+gemini     ->  GEMINI_API_KEY
+```
+
+Gemini is reached through Google's OpenAI-compatible endpoint
+(`https://generativelanguage.googleapis.com/v1beta/openai/`) and therefore
+adds no dependency beyond the OpenAI SDK the project already requires. It sits
+behind the same provider abstraction as the others, which is the extension
+point 07_AI_ARCHITECTURE.md section 6 describes.
 
 ---
 
@@ -473,6 +513,7 @@ Example:
 ```text
 ANTHROPIC_API_KEY=
 OPENAI_API_KEY=
+GEMINI_API_KEY=
 DATABASE_URL=
 JIRA_BASE_URL=
 ```
